@@ -99,8 +99,6 @@ static const float* const rotation_table1_qp[6][6] = {
 void Configuration_SetBaseQ(uint8_t top_face_number, uint8_t front_face_number, float q_base[4]) {
   const float* q1 = rotation_table0_qp[top_face_number - 1];
   const float* q2 = rotation_table1_qp[top_face_number - 1][front_face_number - 1];
-  float q_temp[4];
-  const float* const q0 = &rotation_list_q[0][0];
-  quatProd(q_temp, q1, q0);
-  quatProd(q_base, q2, q_temp);
+  // table 1 turns the front face about the board's own axes, so it has to act on the sensor data first, then table 0
+  quatProd(q_base, q1, q2);
 }
