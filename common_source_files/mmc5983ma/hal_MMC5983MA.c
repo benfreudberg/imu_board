@@ -7,7 +7,6 @@
  
 #include "hal_MMC5983MA.h"
 #include "spi_wrapper.h"
-#include "math_functions.h"
 
 
 static void mag_reading_to_data(int16_t data_out[3], uint8_t reading[6]) {
@@ -17,18 +16,18 @@ static void mag_reading_to_data(int16_t data_out[3], uint8_t reading[6]) {
   }
 }
 
-static void mag_int_to_norm_float(MMC5983MA* MMC, int16_t input[3], float output[3]) {
+static void mag_int_to_float(MMC5983MA* MMC, int16_t input[3], float output[3]) {
   float* beta = MMC->beta;
   float temp[3];
   for (int i = 0; i < 3; i++) {
-    // add offset, multiply by scale -> output normalized
+    // add offset, multiply by scale -> length is 1 in the field strength seen during calibration
     temp[i] = ((float) (input[i]) - beta[i]) * beta[i + 3];
   }
   // fix axes to match imu
   output[0] =  temp[1];
   output[1] = -temp[0];
   output[2] = -temp[2];
-  vectNormalize(output, 3);
+  // don't normalize here - the primary loop uses the length to detect magnetic interference
 }
 
 
@@ -120,5 +119,5 @@ void MMC5983MA_Read(MMC5983MA * MMC, float MMC_floats[3], int16_t MMC_raw[3]) {
   SPI_TransmitReceive_DMA_Blocking(MMC->SPI_Bus, aTxBuffer, aRxBuffer, 7);
 
   mag_reading_to_data(MMC_raw, aRxBuffer + 1);
-  mag_int_to_norm_float(MMC, MMC_raw, MMC_floats);
+  mag_int_to_float(MMC, MMC_raw, MMC_floats);
 }
