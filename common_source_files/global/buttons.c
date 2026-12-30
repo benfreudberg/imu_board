@@ -14,7 +14,7 @@
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
   switch (GPIO_Pin) {
     case BTN0_Pin :
-      CAL_SetYawZero();
+      yaw_zero_request_b = true; // done in the main loop, between two updates of the attitude
 //      TRANS_zero(translation_state);
       __HAL_GPIO_EXTI_CLEAR_IT(BTN0_Pin);
       HAL_NVIC_ClearPendingIRQ(BTN0_EXTI_IRQn);

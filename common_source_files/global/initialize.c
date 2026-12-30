@@ -68,22 +68,8 @@ void Init(void) {
 
 
 
-  //kalman filter initialization
-  float32_t var0 = 1e-6;//9e-7; //higher means trust gyro less
-  float32_t Q0_vals[16] = { 3*var0, -var0, -var0, -var0,
-                        -var0, 3*var0, -var0, -var0,
-              -var0, -var0, 3*var0, -var0,
-              -var0, -var0, -var0, 3*var0, }; //differs from paper
-  float32_t R0_vals[16] = { 3, 0, 0, 0,//.2
-              0, 3, 0, 0,
-              0, 0, 3, 0,
-              0, 0, 0, 3 }; //differs from paper. Bigger numbers means trust acc/mag less
-  float32_t P_post0_vals[16] = { 2, 0, 0, 0,
-                 0, 2, 0, 0,
-                 0, 0, 2, 0,
-                 0, 0, 0, 2 };
-
-  KalmanFilter_Init(&kf0, Q0_vals, R0_vals, P_post0_vals, dt);
+  //attitude filter initialization
+  CAL_StartAttitude();
 
   //translation pid initialization
 //  TRANS_initPID();

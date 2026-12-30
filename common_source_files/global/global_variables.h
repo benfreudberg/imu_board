@@ -5,7 +5,7 @@
  *      Author: Ben Freudberg
  */
 
-#include "kalman_filter.h"
+#include "attitude.h"
 #include "hal_ICM20602.h"
 #include "hal_MMC5983MA.h"
 #include "FM25L16B.h"
@@ -18,7 +18,7 @@ extern FM25L16B_t FM25;
 extern volatile uint8_t send_data_imu;
 extern volatile uint8_t send_data_mag;
 extern int16_t mag0data20[20][3];
-extern KalmanFilter kf0;
+extern Attitude_t att0;
 extern float q0[4];
 extern float q0_yawzero[4];
 extern float q0_base_rot[4];
