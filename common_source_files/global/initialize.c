@@ -14,21 +14,8 @@
 #include "leds.h"
 
 void Init(void) {
-  /* Set default values in case there's nothing in memory.
-   *
-   * These defaults are designed to give a reading magnitude of 1g for acc
-   * and 1m for mag. m is a made-up constant for local magnetic field strength.
-   * In my case, it is 47uT, however, this value can range from 25uT up to 65uT
-   * depending on where on earth you are. Running the calibration routine sets
-   * the numbers to be correct for your particular sensors and environment.
-   */
-  CAL_Data_t cal_data = {
-      .acc0beta  = {0, 0, 0,
-          2.4414e-004, 2.4414e-004, 2.4414e-004},
-      .gyro0beta = {0, 0, 0},
-      .mag0beta  = {0, 0, 0,
-          0.000517, 0.000517, 0.000517},
-  };
+  // Default values in case there's nothing in memory.
+  CAL_Data_t cal_data = CAL_DEFAULTS;
   Config_Data_t config_data = {
       .top_face_number   = 1,
       .front_face_number = 3,
@@ -49,6 +36,7 @@ void Init(void) {
     MEM_WriteDataVersionCode(&data_version_code);
   } else {
     MEM_ReadCalData(&cal_data);
+    CAL_ReplaceInvalidData(&cal_data);
 // comment this out so that it will always use the hard-coded values since i'm too lazy to create a user interface to do this
 //    MEM_ReadConfigData(&config_data);
   }

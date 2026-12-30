@@ -17,6 +17,7 @@ typedef struct _CAL_Data_t {
     float mag0beta[6];
 } CAL_Data_t;
 
+extern const CAL_Data_t CAL_DEFAULTS;
 extern uint8_t cal_acc_state;
 extern uint8_t cal_mag_state;
 extern volatile bool collect_mag_data_b;
@@ -26,5 +27,6 @@ void CAL_Mag20BufferPush(int16_t MAG_raw[3]);
 void CAL_AccStartStep(void);
 void CAL_MagStartStep(void);
 void CAL_SetYawZero(void);
+void CAL_ReplaceInvalidData(CAL_Data_t *cal_data);
 
 #endif /* CALIBRATION_H_ */

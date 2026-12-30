@@ -10,6 +10,7 @@
 #include "memory_storage_map.h"
 #include "leds.h"
 #include "main.h"
+#include <string.h>
 
 // acc/gyro data is only collected once the buttons have been let go for this long, so that pressing them can't disturb it
 #define IMU_SETTLE_MS     1000
@@ -20,6 +21,26 @@
 #define GYRO_STILL_RAW    100 // 3 deg/s, for the face that sets the gyro offset
 #define GYRO_STEADY_RAW   500 // 15 deg/s, for the other faces, which may be hand-held
 #define ACC_STILL_RAW     400 // 0.1 g
+
+// a calibration is rejected if its readings are further than this from a perfect sphere (rms)
+#define ACC_MAX_FIT_ERROR 0.02
+#define MAG_MAX_FIT_ERROR 0.1
+
+/* Default values in case there's nothing (valid) in memory, also the starting point for every calibration.
+ *
+ * These defaults are designed to give a reading magnitude of 1g for acc
+ * and 1m for mag. m is a made-up constant for local magnetic field strength.
+ * In my case, it is 47uT, however, this value can range from 25uT up to 65uT
+ * depending on where on earth you are. Running the calibration routine sets
+ * the numbers to be correct for your particular sensors and environment.
+ */
+const CAL_Data_t CAL_DEFAULTS = {
+    .acc0beta  = {0, 0, 0,
+        2.4414e-004, 2.4414e-004, 2.4414e-004},
+    .gyro0beta = {0, 0, 0},
+    .mag0beta  = {0, 0, 0,
+        0.000517, 0.000517, 0.000517},
+};
 
 typedef enum {
   IMU_CAPTURE_IDLE = 0,
@@ -40,6 +61,41 @@ static void cal_failed() {
   LED_SetPWM(&led1, 200, 127);
   LED_SetPWM(&led2, 200, 127);
   while(1);
+}
+
+// comparisons with NaN are always false, so a failed fit has to be caught with is_number()
+static bool in_range(float x, float lowest, float highest) {
+  return is_number(x) && x >= lowest && x <= highest;
+}
+
+static bool offset_scale_valid(const float beta[6], float max_offset, float min_scale, float max_scale) {
+  for (int i = 0; i<3; i++) {
+    if (!in_range(beta[i], -max_offset, max_offset)) return false;
+    if (!in_range(beta[i+3], min_scale, max_scale)) return false;
+  }
+  return true;
+}
+
+static bool acc_valid(const float beta[6]) {
+  return offset_scale_valid(beta, 1000, 2.4e-4, 2.5e-4);
+}
+
+static bool mag_valid(const float beta[6]) {
+  return offset_scale_valid(beta, 1000, 0.00035, 0.001);
+}
+
+static bool gyro_valid(const float beta[3]) {
+  for (int i = 0; i<3; i++) {
+    if (!in_range(beta[i], -0.1, 0.1)) return false;
+  }
+  return true;
+}
+
+// older firmware could save a failed calibration, use the defaults instead
+void CAL_ReplaceInvalidData(CAL_Data_t *cal_data) {
+  if (!acc_valid(cal_data->acc0beta))   memcpy(cal_data->acc0beta,  CAL_DEFAULTS.acc0beta,  sizeof(cal_data->acc0beta));
+  if (!gyro_valid(cal_data->gyro0beta)) memcpy(cal_data->gyro0beta, CAL_DEFAULTS.gyro0beta, sizeof(cal_data->gyro0beta));
+  if (!mag_valid(cal_data->mag0beta))   memcpy(cal_data->mag0beta,  CAL_DEFAULTS.mag0beta,  sizeof(cal_data->mag0beta));
 }
 
 static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
@@ -70,14 +126,7 @@ static void CAL_AccStep(void) {
   if (cal_acc_state == 0) {
     cal_gyro(gyro_mean, &ICM0);
 
-    bool success = true;
-    for (int i = 0; i<3; i++) {
-      if (fabs(ICM0.gyrobeta[i]) > 0.1) {
-        success = false;
-        break;
-      }
-    }
-    if (!success) {
+    if (!gyro_valid(ICM0.gyrobeta)) {
       cal_failed();
     } else {
       MEM_WriteGyro0CalData(ICM0.gyrobeta);
@@ -85,26 +134,14 @@ static void CAL_AccStep(void) {
   }
   if (cal_acc_state == 5) {
 //    HAL_TIM_PWM_Stop(&htim4, TIM_CHANNEL_2);
-    GaussNewton(dataset0_f32, ICM0.accbeta);
+    float beta[6];
+    memcpy(beta, CAL_DEFAULTS.acc0beta, sizeof(beta));
+    GaussNewton(dataset0_f32, beta);
 
-    bool success = true;
-    for (int i = 0; i<3; i++) {
-      if (fabs(ICM0.accbeta[i]) > 1000) {
-        success = false;
-        break;
-      }
-      if (ICM0.accbeta[i+3] > 2.5e-4) {
-        success = false;
-        break;
-      }
-      if (ICM0.accbeta[i+3] < 2.4e-4) {
-        success = false;
-        break;
-      }
-    }
-    if (!success) {
+    if (!acc_valid(beta) || GaussNewton_FitError(dataset0_f32, beta) > ACC_MAX_FIT_ERROR) {
       cal_failed();
     } else {
+      memcpy(ICM0.accbeta, beta, sizeof(beta));
       MEM_WriteAcc0CalData(ICM0.accbeta);
     }
     LED_SetPWM(&led1, 1000, 0);
@@ -132,26 +169,14 @@ static void CAL_MagStep(void) {
       dataset0_f32[i] = ((float32_t) dataset0[i]);
     }
 
-    GaussNewton(dataset0_f32, MMC0.beta);
+    float beta[6];
+    memcpy(beta, CAL_DEFAULTS.mag0beta, sizeof(beta));
+    GaussNewton(dataset0_f32, beta);
 
-    bool results_valid = true;
-    for (int i = 0; i<3; i++) {
-      if (fabs(MMC0.beta[i]) > 1000) {
-        results_valid = false;
-        break;
-      }
-      if (MMC0.beta[i+3] > 0.001) {
-        results_valid = false;
-        break;
-      }
-      if (MMC0.beta[i+3] < 0.00035) {
-        results_valid = false;
-        break;
-      }
-    }
-    if (!results_valid) {
+    if (!mag_valid(beta) || GaussNewton_FitError(dataset0_f32, beta) > MAG_MAX_FIT_ERROR) {
       cal_failed();
     } else {
+      memcpy(MMC0.beta, beta, sizeof(beta));
       MEM_WriteMmc0CalData(MMC0.beta);
     }
     LED_SetPWM(&led2, 1000, 0);

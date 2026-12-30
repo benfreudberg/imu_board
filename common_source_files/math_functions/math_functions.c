@@ -9,6 +9,7 @@
 #include "math_functions.h"
 #include "global_variables.h"
 #include <math.h>
+#include <string.h>
 
 static void GaussNewton_Residuals(float32_t residuals[120], const float32_t data[360], const float32_t beta[6]) {
   for (int i = 0; i < 120; i++) {
@@ -69,6 +70,27 @@ static void GaussNewton_Step(const float32_t data[360], float32_t beta[6]) {
   for (int i = 0; i < 6; i++) {
     beta[i] -= D_f32[i];
   }
+}
+
+// false for NaN and infinity. Looks at the bits because the release build is allowed to optimize isfinite() away (-Ofast)
+bool is_number(float x) {
+  uint32_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return (bits & 0x7f800000) != 0x7f800000;
+}
+
+// how far the calibrated readings are from a length of 1 (rms)
+float GaussNewton_FitError(const float32_t data[360], const float32_t beta[6]) {
+  float sum_sqrs = 0;
+  for (int i = 0; i < 120; i++) {
+    float vec[3];
+    for (int j = 0; j < 3; j++) {
+      vec[j] = (data[i*3 + j] - beta[j]) * beta[j + 3];
+    }
+    float error = vectMag(vec, 3) - 1;
+    sum_sqrs += error*error;
+  }
+  return sqrtf(sum_sqrs / 120);
 }
 
 void GaussNewton(const float32_t data[360], float32_t beta[6]) {
