@@ -17,8 +17,6 @@ extern MMC5983MA MMC0;
 extern FM25L16B_t FM25;
 extern volatile uint8_t send_data_imu;
 extern volatile uint8_t send_data_mag;
-extern int16_t acc0data20[20][3];
-extern int16_t gyro0data20[20][3];
 extern int16_t mag0data20[20][3];
 extern KalmanFilter kf0;
 extern float q0[4];

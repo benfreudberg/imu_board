@@ -23,10 +23,10 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
       if (cal_acc_state == 0) {
         // if BTN2 was already held down, do imu calibration
         if (HAL_GPIO_ReadPin(BTN2_GPIO_Port, BTN2_Pin)) {
-          CAL_AccStep();
+          CAL_AccStartStep();
         }
       } else {
-        CAL_AccStep();
+        CAL_AccStartStep();
       }
       __HAL_GPIO_EXTI_CLEAR_IT(BTN1_Pin);
       HAL_NVIC_ClearPendingIRQ(BTN1_EXTI_IRQn);

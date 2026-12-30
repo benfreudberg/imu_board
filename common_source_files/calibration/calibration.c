@@ -9,6 +9,27 @@
 #include "math_functions.h"
 #include "memory_storage_map.h"
 #include "leds.h"
+#include "main.h"
+
+// acc/gyro data is only collected once the buttons have been let go for this long, so that pressing them can't disturb it
+#define IMU_SETTLE_MS     1000
+// each face is measured for 20 blocks of 100 ms, every block is averaged
+#define IMU_BLOCKS        20
+#define IMU_BLOCK_MS      100
+// largest differences (raw readings) while the device counts as still. If exceeded, the measurement starts over
+#define GYRO_STILL_RAW    100 // 3 deg/s, for the face that sets the gyro offset
+#define GYRO_STEADY_RAW   500 // 15 deg/s, for the other faces, which may be hand-held
+#define ACC_STILL_RAW     400 // 0.1 g
+
+typedef enum {
+  IMU_CAPTURE_IDLE = 0,
+  IMU_CAPTURE_SETTLE,
+  IMU_CAPTURE_COLLECT,
+} IMU_Capture_State_t;
+
+static volatile IMU_Capture_State_t imu_capture_state = IMU_CAPTURE_IDLE;
+static float acc_blocks[IMU_BLOCKS][3];
+static float gyro_mean[3];
 
 uint8_t cal_acc_state = 0;
 uint8_t cal_mag_state = 0;
@@ -21,14 +42,9 @@ static void cal_failed() {
   while(1);
 }
 
-static void cal_gyro(int16_t* data, ICM20602* ICM) {
-  float* beta = ICM->gyrobeta;
+static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
   for (int j = 0; j < 3; j++) {
-    beta[j] = 0;
-    for (int i = 0; i < 20; i++) {
-      beta[j] += ((float) data[i*3 + j]) / 32768 * GYROSENS[ICM->GyroSens] / 180 * PI;
-    }
-    beta[j] = beta[j] / 20;
+    ICM->gyrobeta[j] = mean_raw[j] / 32768 * GYROSENS[ICM->GyroSens] / 180 * PI;
   }
 }
 
@@ -41,18 +57,18 @@ static bool check_rot_since_last_data(float qa[4], float qb[4]) {
   return ret_val;
 }
 
-void CAL_AccStep(void) {
-  static int16_t dataset0[360];
+static void CAL_AccStep(void) {
+  static float32_t dataset0_f32[360];
 
   LED_SetPWM(&led1, 1000, 0xff * (cal_acc_state + 1) / 6);
 
-  for (int i = 0; i<20; i++) {
+  for (int i = 0; i<IMU_BLOCKS; i++) {
     for (int j = 0; j<3; j++) {
-    dataset0[i*3+j+(cal_acc_state*60)] = acc0data20[i][j];
+      dataset0_f32[i*3+j+(cal_acc_state*60)] = acc_blocks[i][j];
     }
   }
   if (cal_acc_state == 0) {
-    cal_gyro((int16_t*) gyro0data20, &ICM0);
+    cal_gyro(gyro_mean, &ICM0);
 
     bool success = true;
     for (int i = 0; i<3; i++) {
@@ -68,12 +84,6 @@ void CAL_AccStep(void) {
     }
   }
   if (cal_acc_state == 5) {
-    static float32_t dataset0_f32[360];
-
-    for (int i = 0; i < 360; i++) {
-      dataset0_f32[i] = ((float32_t) dataset0[i]);
-    }
-
 //    HAL_TIM_PWM_Stop(&htim4, TIM_CHANNEL_2);
     GaussNewton(dataset0_f32, ICM0.accbeta);
 
@@ -151,14 +161,70 @@ static void CAL_MagStep(void) {
   cal_mag_state %= 6;
 }
 
-void CAL_Imu20BufferPush(int16_t IMU_raw[7]) {
-  static int i = 0;
-  for (int j = 0; j < 3; j++) {
-    acc0data20[i][j]  = IMU_raw[j];
-    gyro0data20[i][j] = IMU_raw[4 + j];
+// called from the button interrupt. The measurement itself is done by CAL_ImuProcess() in the main loop
+void CAL_AccStartStep(void) {
+  if (imu_capture_state == IMU_CAPTURE_IDLE) {
+    imu_capture_state = IMU_CAPTURE_SETTLE;
   }
-  i++;
-  i %= 20;
+}
+
+// called with every new imu reading (1 kHz)
+void CAL_ImuProcess(const int16_t IMU_raw[7]) {
+  static int time_ms = 0;
+  static int32_t block_sum[3], gyro_sum[3];
+  static int16_t lowest[6], highest[6];
+
+  if (imu_capture_state == IMU_CAPTURE_IDLE) return;
+
+  bool button_down_b = HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) || HAL_GPIO_ReadPin(BTN2_GPIO_Port, BTN2_Pin);
+
+  if (imu_capture_state == IMU_CAPTURE_SETTLE) {
+    LED_SetPWM(&led1, 100, 127);
+    time_ms = button_down_b ? 0 : time_ms + 1;
+    if (time_ms >= IMU_SETTLE_MS) {
+      time_ms = 0;
+      for (int j = 0; j < 3; j++) {
+        block_sum[j] = 0;
+        gyro_sum[j] = 0;
+      }
+      imu_capture_state = IMU_CAPTURE_COLLECT;
+    }
+    return;
+  }
+
+  int gyro_limit = (cal_acc_state == 0) ? GYRO_STILL_RAW : GYRO_STEADY_RAW;
+  bool moved_b = button_down_b;
+  for (int j = 0; j < 6; j++) {
+    int16_t reading = (j < 3) ? IMU_raw[j] : IMU_raw[j + 1]; // skip the temperature
+    if (time_ms == 0 || reading < lowest[j])  lowest[j]  = reading;
+    if (time_ms == 0 || reading > highest[j]) highest[j] = reading;
+    if (highest[j] - lowest[j] > ((j < 3) ? ACC_STILL_RAW : gyro_limit)) moved_b = true;
+  }
+  if (moved_b) {
+    time_ms = 0;
+    imu_capture_state = IMU_CAPTURE_SETTLE;
+    return;
+  }
+
+  for (int j = 0; j < 3; j++) {
+    block_sum[j] += IMU_raw[j];
+    gyro_sum[j] += IMU_raw[4 + j];
+  }
+  time_ms++;
+  if (time_ms % IMU_BLOCK_MS == 0) {
+    for (int j = 0; j < 3; j++) {
+      acc_blocks[time_ms/IMU_BLOCK_MS - 1][j] = (float) block_sum[j] / IMU_BLOCK_MS;
+      block_sum[j] = 0;
+    }
+  }
+  if (time_ms == IMU_BLOCKS*IMU_BLOCK_MS) {
+    for (int j = 0; j < 3; j++) {
+      gyro_mean[j] = (float) gyro_sum[j] / time_ms;
+    }
+    time_ms = 0;
+    CAL_AccStep();
+    imu_capture_state = IMU_CAPTURE_IDLE;
+  }
 }
 
 void CAL_Mag20BufferPush(int16_t MAG_raw[3]) {

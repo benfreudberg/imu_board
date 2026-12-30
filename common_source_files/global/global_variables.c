@@ -13,8 +13,6 @@ MMC5983MA MMC0;
 FM25L16B_t FM25;
 volatile uint8_t send_data_imu = 0;
 volatile uint8_t send_data_mag = 0;
-int16_t acc0data20[20][3];
-int16_t gyro0data20[20][3];
 int16_t mag0data20[20][3];
 KalmanFilter kf0;
 float q0[4]          = {1, 0, 0, 0};

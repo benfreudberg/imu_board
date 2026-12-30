@@ -34,9 +34,7 @@ static void collect_data_and_run_kf(bool mmc_new_data_b, int time_ms) {
 
   //read imu
   ICM20602_Read(&ICM0, IMU0_floats, IMU0_raw);
-  if (time_ms % 5 == 0) {
-    CAL_Imu20BufferPush(IMU0_raw);
-  }
+  CAL_ImuProcess(IMU0_raw);
 
   //read mag
   if (mmc_new_data_b) {
