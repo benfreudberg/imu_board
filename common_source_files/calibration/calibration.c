@@ -26,7 +26,7 @@
 #define ACC_MAX_FIT_ERROR 0.02
 #define MAG_MAX_FIT_ERROR 0.1
 
-/* Default values in case there's nothing (valid) in memory, also the starting point for every calibration.
+/* Default values in case there's nothing (valid) in memory, also the starting point for the scale in every calibration.
  *
  * These defaults are designed to give a reading magnitude of 1g for acc
  * and 1m for mag. m is a made-up constant for local magnetic field strength.
@@ -81,7 +81,8 @@ static bool acc_valid(const float beta[6]) {
 }
 
 static bool mag_valid(const float beta[6]) {
-  return offset_scale_valid(beta, 1000, 0.00035, 0.001);
+  // magnets in a headset can add an offset as large as the earth's field (about 2000)
+  return offset_scale_valid(beta, 4000, 0.00035, 0.001);
 }
 
 static bool gyro_valid(const float beta[3]) {
@@ -96,6 +97,20 @@ void CAL_ReplaceInvalidData(CAL_Data_t *cal_data) {
   if (!acc_valid(cal_data->acc0beta))   memcpy(cal_data->acc0beta,  CAL_DEFAULTS.acc0beta,  sizeof(cal_data->acc0beta));
   if (!gyro_valid(cal_data->gyro0beta)) memcpy(cal_data->gyro0beta, CAL_DEFAULTS.gyro0beta, sizeof(cal_data->gyro0beta));
   if (!mag_valid(cal_data->mag0beta))   memcpy(cal_data->mag0beta,  CAL_DEFAULTS.mag0beta,  sizeof(cal_data->mag0beta));
+}
+
+// The fit only finds large offsets if it starts close to them. With all 6 faces measured, the middle of each axis is close.
+static void fit_offset_scale(const float32_t data[360], const float default_beta[6], float beta[6]) {
+  for (int j = 0; j < 3; j++) {
+    float lowest = data[j], highest = data[j];
+    for (int i = 1; i < 120; i++) {
+      if (data[i*3 + j] < lowest)  lowest  = data[i*3 + j];
+      if (data[i*3 + j] > highest) highest = data[i*3 + j];
+    }
+    beta[j] = (lowest + highest) / 2;
+    beta[j + 3] = default_beta[j + 3];
+  }
+  GaussNewton(data, beta);
 }
 
 static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
@@ -135,8 +150,7 @@ static void CAL_AccStep(void) {
   if (cal_acc_state == 5) {
 //    HAL_TIM_PWM_Stop(&htim4, TIM_CHANNEL_2);
     float beta[6];
-    memcpy(beta, CAL_DEFAULTS.acc0beta, sizeof(beta));
-    GaussNewton(dataset0_f32, beta);
+    fit_offset_scale(dataset0_f32, CAL_DEFAULTS.acc0beta, beta);
 
     if (!acc_valid(beta) || GaussNewton_FitError(dataset0_f32, beta) > ACC_MAX_FIT_ERROR) {
       cal_failed();
@@ -170,8 +184,7 @@ static void CAL_MagStep(void) {
     }
 
     float beta[6];
-    memcpy(beta, CAL_DEFAULTS.mag0beta, sizeof(beta));
-    GaussNewton(dataset0_f32, beta);
+    fit_offset_scale(dataset0_f32, CAL_DEFAULTS.mag0beta, beta);
 
     if (!mag_valid(beta) || GaussNewton_FitError(dataset0_f32, beta) > MAG_MAX_FIT_ERROR) {
       cal_failed();
