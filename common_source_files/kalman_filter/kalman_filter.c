@@ -64,6 +64,7 @@ void KalmanFilter_MagStep(float qa[4], const float mag[3]) {
   float vmxy[3] = {0, 0, 0};
   float sqrt_temp;
   arm_sqrt_f32(vmq[1]*vmq[1] + vmq[2]*vmq[2], &sqrt_temp);
+  if (sqrt_temp == 0) return; // field is exactly vertical, so it says nothing about heading
   vmxy[0] = vmq[1]/sqrt_temp;
   vmxy[1] = vmq[2]/sqrt_temp;
 

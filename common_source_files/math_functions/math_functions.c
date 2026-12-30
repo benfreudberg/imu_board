@@ -124,6 +124,8 @@ float vectMag(const float vec[], int len) {
 
 void vectNormalize(float vec[], int len) {
   float mag = vectMag(vec, len);
+  // a zero vector has no direction - leave it alone, dividing by 0 would give NaNs that never leave the kalman filter
+  if (mag == 0) return;
   for (int i = 0; i < len; i++) {
     vec[i] = vec[i]/mag;
   }
