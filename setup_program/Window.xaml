@@ -107,7 +107,7 @@
                   <Button x:Name="CenterButton" DockPanel.Dock="Right" Content="Center" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="86"/>
                   <StackPanel>
                     <TextBlock Style="{StaticResource Head}" Text="Center"/>
-                    <TextBlock x:Name="CenterNote" Style="{StaticResource Note}" Text="Look straight ahead and click. In a game, use the center key of OpenTrack."/>
+                    <TextBlock x:Name="CenterNote" Style="{StaticResource Note}" Text="Look straight ahead and click. Do this each time before you start OpenTrack."/>
                   </StackPanel>
                 </DockPanel>
               </Border>

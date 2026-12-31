@@ -13,9 +13,12 @@ Please install this first.
 
 * Launch OpenTrack and select `imu_headtracker.ini` as your profile. `Input` should say `Joystick input`. Click the hammer and select the correct device. Make sure that yaw, pitch, and roll have axis 7, 5, and 6 selected respectively.  Click `Start` and you should see the little octopus guy moving around as you rotate the device.
 
-* When you're ready to go, sit with your head in a neutral position and press OpenTrack's `Center` key. In the profile above it's `+` on the number pad, you can change it in OpenTrack's options. You have to do this each time you've plugged in the device.
+* Each time you want to play:
+  1. Put on your headphones, sit with your head in a neutral position and look straight ahead.
+  1. Open the setup program, click `Center` and close the program again. The device remembers the center until you unplug it.
+  1. Start OpenTrack and then the game.
 
-* Right after you plug in the device, the yaw can drift by a few degrees while the device [learns its sensor offsets](./calibration.md#what-the-device-learns-by-itself). Move your head normally for about a minute and then center again if it is off.
+* Right after you plug in the device, the yaw can drift by a few degrees while the device [learns its sensor offsets](./calibration.md#what-the-device-learns-by-itself). If you've just plugged it in, move your head normally for about a minute before you center it.
 
 * If the device had an older firmware version before, select it again in the settings of OpenTrack's joystick input. For Windows it's a different device now.
 
@@ -26,6 +29,7 @@ Please install this first.
 <img src="./imgs/setup_home.png" alt="setup program" width="700"/>
 
 * The picture shows your head as the device sees it, from behind.
-* `Center` does the same as the center key of OpenTrack, but on the device itself. It also corrects the tilt if the device sits a little crooked today. It is forgotten when you unplug the device.
+* `Center` makes the direction you're looking in the new straight ahead. It also corrects the tilt if the device sits a little crooked today. The device remembers it until you unplug it.
+* You don't need the center function of OpenTrack. If you've used it anyway, its center comes on top of the one on the device, so center in the setup program first and then in OpenTrack.
 * `Update` installs [new firmware](./flashing.md).
 * `More` shows the saved settings, and you can reset them there.

@@ -270,7 +270,7 @@ class MainWindow {
 
     void ShowCenterNote(bool done) {
         centered = done ? DateTime.Now : default(DateTime);
-        SetText("CenterNote", done ? "Centered." : "Look straight ahead and click. In a game, use the center key of OpenTrack.");
+        SetText("CenterNote", done ? "Centered." : "Look straight ahead and click. Do this each time before you start OpenTrack.");
     }
 
     // ---------------------------------------------------------------- Calibration
