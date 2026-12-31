@@ -92,7 +92,9 @@ void ATT_Init(Attitude_t *att, const Att_Config_t *cfg, const float gyro_offset[
   for (int i = 0; i < 3; i++) {
     att->gyro_offset[i] = gyro_offset ? gyro_offset[i] : 0;
     att->mag_offset[i] = att->start_mag_offset[i] = mag_offset ? mag_offset[i] : 0;
-    att->P[TH + i][TH + i] = i < 2 ? 0.05f*0.05f : 0; // heading is defined by the first magnetometer readings
+    // the first tilt can be wrong by 10 degrees and more if the device is moving while it is plugged in,
+    // the heading is defined by the first magnetometer readings
+    att->P[TH + i][TH + i] = i < 2 ? 0.2f*0.2f : 0;
     att->P[GO + i][GO + i] = gyro_offset_sigma*gyro_offset_sigma;
     att->P[MO + i][MO + i] = mag_offset_sigma*mag_offset_sigma;
     if (i < 2) att->P[VE + i][VE + i] = 0.3f*0.3f;
