@@ -14,6 +14,8 @@ Please install this first.
   * [mounting](./mounting.md) </font>
 
 
-* After you've mounted it and are ready to go, sit with your head in a neutral position and press B0 (refer to the [mounting document](./mounting.md) for button labels) - this will set your yaw zero point. It is probably best not to use the OpenTrack zeroing function, but you can try it if you want.
+* After you've mounted it and are ready to go, sit with your head in a neutral position and press B0 (refer to the [mounting document](./mounting.md) for button labels) - this will set your yaw zero point. Do this at the place where you use the device, because it also remembers the magnetic field there. It is probably best not to use the OpenTrack zeroing function, but you can try it if you want.
 
-* If you power up the device while it is near a source of magnetic interference, it will take some time for the readings to drift back to correct values. You can either wait it out or power cycle the device when it is clear of magnetic interference. This is also a problem in the much less likely scenario that it is undergoing significant acceleration when it is turned on. The magnetometer may also require recalibration from time to time. Check the last paragraph on the [calibration doc](./calibration.md) for a description of a quick test you can run to see if you need to recalibrate.
+* Right after you plug in the device, the yaw can drift by a few degrees while the device [learns its sensor offsets](./calibration.md#what-the-device-learns-by-itself). Move your head normally for about a minute and then press B0 again if the center is off.
+
+* If you power up the device near a source of magnetic interference, bring it to its usual place and press B0. The [calibration doc](./calibration.md#checking-the-result) describes a quick test you can run to see if everything works as it should.

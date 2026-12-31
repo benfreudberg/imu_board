@@ -33,10 +33,6 @@ void MEM_WriteAcc0CalData(float acc0beta[6]) {
   FM_WriteData(&FM25, (uint32_t) &(MEMORY_MAP->cal_data.acc0beta), (uint8_t*) acc0beta, 6*sizeof(float));
 }
 
-void MEM_WriteMmc0CalData(float mag0beta[6]) {
-  FM_WriteData(&FM25, (uint32_t) &(MEMORY_MAP->cal_data.mag0beta), (uint8_t*) mag0beta, 6*sizeof(float));
-}
-
 
 void MEM_WriteConfigData(Config_Data_t *config_data) {
   FM_WriteData(&FM25, (uint32_t) &(MEMORY_MAP->config_data), (uint8_t*) config_data, sizeof(Config_Data_t));

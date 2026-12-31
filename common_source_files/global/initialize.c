@@ -14,21 +14,8 @@
 #include "leds.h"
 
 void Init(void) {
-  /* Set default values in case there's nothing in memory.
-   *
-   * These defaults are designed to give a reading magnitude of 1g for acc
-   * and 1m for mag. m is a made-up constant for local magnetic field strength.
-   * In my case, it is 47uT, however, this value can range from 25uT up to 65uT
-   * depending on where on earth you are. Running the calibration routine sets
-   * the numbers to be correct for your particular sensors and environment.
-   */
-  CAL_Data_t cal_data = {
-      .acc0beta  = {0, 0, 0,
-          2.4414e-004, 2.4414e-004, 2.4414e-004},
-      .gyro0beta = {0, 0, 0},
-      .mag0beta  = {0, 0, 0,
-          0.000517, 0.000517, 0.000517},
-  };
+  // Default values in case there's nothing in memory.
+  CAL_Data_t cal_data = CAL_DEFAULTS;
   Config_Data_t config_data = {
       .top_face_number   = 1,
       .front_face_number = 3,
@@ -49,6 +36,7 @@ void Init(void) {
     MEM_WriteDataVersionCode(&data_version_code);
   } else {
     MEM_ReadCalData(&cal_data);
+    CAL_ReplaceInvalidData(&cal_data);
 // comment this out so that it will always use the hard-coded values since i'm too lazy to create a user interface to do this
 //    MEM_ReadConfigData(&config_data);
   }
@@ -76,26 +64,12 @@ void Init(void) {
   MMC0.CS_Pin = CS_MMC0_Pin;
   MMC0.ODR = ODR800;
 
-  while (MMC5983MA_Init(&MMC0, cal_data.mag0beta) != HAL_OK);
+  while (MMC5983MA_Init(&MMC0) != HAL_OK);
 
 
 
-  //kalman filter initialization
-  float32_t var0 = 1e-6;//9e-7; //higher means trust gyro less
-  float32_t Q0_vals[16] = { 3*var0, -var0, -var0, -var0,
-                        -var0, 3*var0, -var0, -var0,
-              -var0, -var0, 3*var0, -var0,
-              -var0, -var0, -var0, 3*var0, }; //differs from paper
-  float32_t R0_vals[16] = { 3, 0, 0, 0,//.2
-              0, 3, 0, 0,
-              0, 0, 3, 0,
-              0, 0, 0, 3 }; //differs from paper. Bigger numbers means trust acc/mag less
-  float32_t P_post0_vals[16] = { 2, 0, 0, 0,
-                 0, 2, 0, 0,
-                 0, 0, 2, 0,
-                 0, 0, 0, 2 };
-
-  KalmanFilter_Init(&kf0, Q0_vals, R0_vals, P_post0_vals, dt);
+  //attitude filter initialization
+  CAL_StartAttitude();
 
   //translation pid initialization
 //  TRANS_initPID();
