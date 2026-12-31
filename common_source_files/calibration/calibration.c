@@ -6,91 +6,147 @@
  */
 
 #include "global_variables.h"
+#include "calibration.h"
 #include "math_functions.h"
 #include "memory_storage_map.h"
-#include "leds.h"
-#include "main.h"
 #include <string.h>
 
-// acc/gyro data is only collected once the buttons have been let go for this long, so that pressing them can't disturb it
-#define IMU_SETTLE_MS     1000
-// each face is measured for 20 blocks of 100 ms, every block is averaged
-#define IMU_BLOCKS        20
-#define IMU_BLOCK_MS      100
-// largest differences (raw readings) while the device counts as still. If exceeded, the measurement starts over
-#define GYRO_STILL_RAW    100 // 3 deg/s, for the face that sets the gyro offset
-#define GYRO_STEADY_RAW   500 // 15 deg/s, for the other faces, which may be hand-held
-#define ACC_STILL_RAW     400 // 0.1 g
+// The sensor's datasheet allows an offset of 0.04 g plus 0.001 g/deg C, and 1% of scale error plus 1.5% over temperature.
+#define ACC_MAX_OFFSET      400 // raw readings, 0.1 g
+#define ACC_SCALE           2.4414e-4
+#define ACC_MAX_SCALE_ERROR 0.03
+#define GYRO_MAX_OFFSET     0.1 // rad/s, 5.7 deg/s
 
-// a calibration is rejected if its readings are further than this from a perfect sphere (rms)
-#define ACC_MAX_FIT_ERROR 0.02
-
-// Default values in case there's nothing (valid) in memory, also the starting point for the scale in every calibration.
-// They give a reading magnitude of 1g.
-const CAL_Data_t CAL_DEFAULTS = {
-    .acc0beta  = {0, 0, 0,
-        2.4414e-004, 2.4414e-004, 2.4414e-004},
+// Used when there's nothing (valid) in memory. The board lies flat with its top up and its buttons (face 3) forward.
+static const CAL_Data_t CAL_DEFAULTS = {
+    .acc0beta  = {0, 0, 0, ACC_SCALE, ACC_SCALE, ACC_SCALE},
     .gyro0beta = {0, 0, 0},
+    .mounting  = {0.70710678, 0, 0, -0.70710678},
 };
 
-typedef enum {
-  IMU_CAPTURE_IDLE = 0,
-  IMU_CAPTURE_SETTLE,
-  IMU_CAPTURE_COLLECT,
-} IMU_Capture_State_t;
+static CAL_Data_t cal_data;
 
-static volatile IMU_Capture_State_t imu_capture_state = IMU_CAPTURE_IDLE;
-static float acc_blocks[IMU_BLOCKS][3];
-static float gyro_mean[3];
+volatile bool center_request_b = false;
 
-uint8_t cal_acc_state = 0;
-volatile bool yaw_zero_request_b = false;
-
-static void cal_failed() {
-  LED_SetPWM(&led0, 200, 127);
-  LED_SetPWM(&led1, 200, 127);
-  LED_SetPWM(&led2, 200, 127);
-  while(1);
-}
-
-// comparisons with NaN are always false, so a failed fit has to be caught with is_number()
+// comparisons with NaN are always false, so it has to be caught with is_number()
 static bool in_range(float x, float lowest, float highest) {
   return is_number(x) && x >= lowest && x <= highest;
 }
 
 static bool acc_valid(const float beta[6]) {
   for (int i = 0; i<3; i++) {
-    if (!in_range(beta[i], -1000, 1000)) return false;
-    if (!in_range(beta[i+3], 2.4e-4, 2.5e-4)) return false;
+    if (!in_range(beta[i], -ACC_MAX_OFFSET, ACC_MAX_OFFSET)) return false;
+    if (!in_range(beta[i+3], ACC_SCALE*(1 - ACC_MAX_SCALE_ERROR), ACC_SCALE*(1 + ACC_MAX_SCALE_ERROR))) return false;
   }
   return true;
 }
 
 static bool gyro_valid(const float beta[3]) {
   for (int i = 0; i<3; i++) {
-    if (!in_range(beta[i], -0.1, 0.1)) return false;
+    if (!in_range(beta[i], -GYRO_MAX_OFFSET, GYRO_MAX_OFFSET)) return false;
   }
   return true;
 }
 
-// older firmware could save a failed calibration, use the defaults instead
-void CAL_ReplaceInvalidData(CAL_Data_t *cal_data) {
-  if (!acc_valid(cal_data->acc0beta))   memcpy(cal_data->acc0beta,  CAL_DEFAULTS.acc0beta,  sizeof(cal_data->acc0beta));
-  if (!gyro_valid(cal_data->gyro0beta)) memcpy(cal_data->gyro0beta, CAL_DEFAULTS.gyro0beta, sizeof(cal_data->gyro0beta));
+static bool mounting_valid(const float q[4]) {
+  float sum_sqrs = 0;
+  for (int i = 0; i<4; i++) {
+    if (!in_range(q[i], -1.01, 1.01)) return false;
+    sum_sqrs += q[i]*q[i];
+  }
+  return in_range(sum_sqrs, 0.98, 1.02);
 }
 
-// The fit only finds large offsets if it starts close to them. With all 6 faces measured, the middle of each axis is close.
-static void fit_offset_scale(const float32_t data[360], const float default_beta[6], float beta[6]) {
-  for (int j = 0; j < 3; j++) {
-    float lowest = data[j], highest = data[j];
-    for (int i = 1; i < 120; i++) {
-      if (data[i*3 + j] < lowest)  lowest  = data[i*3 + j];
-      if (data[i*3 + j] > highest) highest = data[i*3 + j];
-    }
-    beta[j] = (lowest + highest) / 2;
-    beta[j + 3] = default_beta[j + 3];
+static void use_settings(void) {
+  memcpy(ICM0.accbeta, cal_data.acc0beta, sizeof(cal_data.acc0beta));
+  memcpy(ICM0.gyrobeta, cal_data.gyro0beta, sizeof(cal_data.gyro0beta));
+  memcpy(q0_base_rot, cal_data.mounting, sizeof(cal_data.mounting));
+  vectNormalize(q0_base_rot, 4);
+}
+
+void CAL_Load(void) {
+  uint32_t data_version_code;
+  MEM_ReadDataVersionCode(&data_version_code);
+  if (data_version_code != DATA_VERSION_CODE) {
+    CAL_Reset();
+    data_version_code = DATA_VERSION_CODE;
+    MEM_WriteDataVersionCode(&data_version_code);
+    return;
   }
-  GaussNewton(data, beta);
+  MEM_ReadCalData(&cal_data);
+  // older firmware could save a failed calibration, and had something else in the place of the mounting
+  if (!acc_valid(cal_data.acc0beta))      memcpy(cal_data.acc0beta,  CAL_DEFAULTS.acc0beta,  sizeof(cal_data.acc0beta));
+  if (!gyro_valid(cal_data.gyro0beta))    memcpy(cal_data.gyro0beta, CAL_DEFAULTS.gyro0beta, sizeof(cal_data.gyro0beta));
+  if (!mounting_valid(cal_data.mounting)) memcpy(cal_data.mounting,  CAL_DEFAULTS.mounting,  sizeof(cal_data.mounting));
+  use_settings();
+}
+
+const CAL_Data_t *CAL_GetData(void) {
+  return &cal_data;
+}
+
+bool CAL_IsCalibrated(void) {
+  return memcmp(cal_data.acc0beta, CAL_DEFAULTS.acc0beta, sizeof(cal_data.acc0beta)) != 0;
+}
+
+bool CAL_IsMountingSet(void) {
+  return memcmp(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting)) != 0;
+}
+
+bool CAL_SetCalibration(const float acc[6], const float gyro[3]) {
+  if (!acc_valid(acc) || !gyro_valid(gyro)) return false;
+  memcpy(cal_data.acc0beta, acc, sizeof(cal_data.acc0beta));
+  memcpy(cal_data.gyro0beta, gyro, sizeof(cal_data.gyro0beta));
+  MEM_WriteCalData(&cal_data);
+  memcpy(ICM0.accbeta, acc, sizeof(cal_data.acc0beta));
+  memcpy(ICM0.gyrobeta, gyro, sizeof(cal_data.gyro0beta));
+  // the filter's own offset comes on top of the calibration, so it starts from 0 again
+  const float zero[3] = {0};
+  ATT_SetGyroOffset(&att0, zero, 0.05/180*PI);
+  return true;
+}
+
+static void set_yaw_zero(float yaw) {
+  float sin, cos;
+  sin_cos(yaw/2*180/PI, &sin, &cos);
+  q0_yawzero[0] = cos;
+  q0_yawzero[1] = 0;
+  q0_yawzero[2] = 0;
+  q0_yawzero[3] = -sin;
+}
+
+// yaw: direction in the filter's world axes that is straight ahead
+bool CAL_SetMounting(const float q[4], float yaw) {
+  if (!mounting_valid(q) || !in_range(yaw, -10, 10)) return false;
+  memcpy(cal_data.mounting, q, sizeof(cal_data.mounting));
+  MEM_WriteCalData(&cal_data);
+  use_settings();
+  set_yaw_zero(yaw);
+  return true;
+}
+
+void CAL_Reset(void) {
+  cal_data = CAL_DEFAULTS;
+  MEM_WriteCalData(&cal_data);
+  use_settings();
+}
+
+// The way the head looks now becomes straight ahead: yaw, pitch and roll are 0. For pitch and roll this corrects the
+// mounting, because the device never sits in exactly the same way. It is not saved.
+void CAL_Center(void) {
+  float q[4], base_rot_inv[4], yaw;
+  float forward[4] = {0, 0, 1, 0}, up[4] = {0, 0, 0, 1};
+  ATT_GetOutput(&att0, q);
+  quatConj(base_rot_inv, q0_base_rot);
+  quatProd(q0, q, base_rot_inv);
+  vectRot(forward, q0, forward);
+  vectRot(up, q0, up);
+  yaw = atan2(-forward[1], forward[2]);
+  set_yaw_zero(yaw);
+  if (up[3] > 0.5) { // more than 60 degrees can't be the mounting
+    quatProd(q0_base_rot, q0_yawzero, q);
+    vectNormalize(q0_base_rot, 4);
+  }
 }
 
 // The filter learns the gyro and magnetometer offsets by itself after every start, nothing is saved while it runs
@@ -98,128 +154,4 @@ void CAL_StartAttitude(void) {
   // assumed errors: 1 deg/s after the gyro calibration, and 0.3 of the earth's field because the magnetometer's own offset
   // is measured at power-up and only parts on the board or magnets nearby are left
   ATT_Init(&att0, &ATT_DEFAULT_CONFIG, NULL, 1.0/180*PI, NULL, 0.3);
-}
-
-static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
-  for (int j = 0; j < 3; j++) {
-    ICM->gyrobeta[j] = mean_raw[j] / 32768 * GYROSENS[ICM->GyroSens] / 180 * PI;
-  }
-}
-
-static void CAL_AccStep(void) {
-  static float32_t dataset0_f32[360];
-
-  LED_SetPWM(&led1, 1000, 0xff * (cal_acc_state + 1) / 6);
-
-  for (int i = 0; i<IMU_BLOCKS; i++) {
-    for (int j = 0; j<3; j++) {
-      dataset0_f32[i*3+j+(cal_acc_state*60)] = acc_blocks[i][j];
-    }
-  }
-  if (cal_acc_state == 0) {
-    cal_gyro(gyro_mean, &ICM0);
-
-    if (!gyro_valid(ICM0.gyrobeta)) {
-      cal_failed();
-    } else {
-      MEM_WriteGyro0CalData(ICM0.gyrobeta);
-      // the filter's own offset comes on top of the calibration, so it starts from 0 again
-      const float zero[3] = {0};
-      ATT_SetGyroOffset(&att0, zero, 0.05/180*PI);
-    }
-  }
-  if (cal_acc_state == 5) {
-//    HAL_TIM_PWM_Stop(&htim4, TIM_CHANNEL_2);
-    float beta[6];
-    fit_offset_scale(dataset0_f32, CAL_DEFAULTS.acc0beta, beta);
-
-    if (!acc_valid(beta) || GaussNewton_FitError(dataset0_f32, beta) > ACC_MAX_FIT_ERROR) {
-      cal_failed();
-    } else {
-      memcpy(ICM0.accbeta, beta, sizeof(beta));
-      MEM_WriteAcc0CalData(ICM0.accbeta);
-    }
-    LED_SetPWM(&led1, 1000, 0);
-  }
-
-  cal_acc_state++;
-  cal_acc_state %= 6;
-}
-
-// called from the button interrupt. The measurement itself is done by CAL_ImuProcess() in the main loop
-void CAL_AccStartStep(void) {
-  if (imu_capture_state == IMU_CAPTURE_IDLE) {
-    imu_capture_state = IMU_CAPTURE_SETTLE;
-  }
-}
-
-// called with every new imu reading (1 kHz)
-void CAL_ImuProcess(const int16_t IMU_raw[7]) {
-  static int time_ms = 0;
-  static int32_t block_sum[3], gyro_sum[3];
-  static int16_t lowest[6], highest[6];
-
-  if (imu_capture_state == IMU_CAPTURE_IDLE) return;
-
-  bool button_down_b = HAL_GPIO_ReadPin(BTN1_GPIO_Port, BTN1_Pin) || HAL_GPIO_ReadPin(BTN2_GPIO_Port, BTN2_Pin);
-
-  if (imu_capture_state == IMU_CAPTURE_SETTLE) {
-    LED_SetPWM(&led1, 100, 127);
-    time_ms = button_down_b ? 0 : time_ms + 1;
-    if (time_ms >= IMU_SETTLE_MS) {
-      time_ms = 0;
-      for (int j = 0; j < 3; j++) {
-        block_sum[j] = 0;
-        gyro_sum[j] = 0;
-      }
-      imu_capture_state = IMU_CAPTURE_COLLECT;
-    }
-    return;
-  }
-
-  int gyro_limit = (cal_acc_state == 0) ? GYRO_STILL_RAW : GYRO_STEADY_RAW;
-  bool moved_b = button_down_b;
-  for (int j = 0; j < 6; j++) {
-    int16_t reading = (j < 3) ? IMU_raw[j] : IMU_raw[j + 1]; // skip the temperature
-    if (time_ms == 0 || reading < lowest[j])  lowest[j]  = reading;
-    if (time_ms == 0 || reading > highest[j]) highest[j] = reading;
-    if (highest[j] - lowest[j] > ((j < 3) ? ACC_STILL_RAW : gyro_limit)) moved_b = true;
-  }
-  if (moved_b) {
-    time_ms = 0;
-    imu_capture_state = IMU_CAPTURE_SETTLE;
-    return;
-  }
-
-  for (int j = 0; j < 3; j++) {
-    block_sum[j] += IMU_raw[j];
-    gyro_sum[j] += IMU_raw[4 + j];
-  }
-  time_ms++;
-  if (time_ms % IMU_BLOCK_MS == 0) {
-    for (int j = 0; j < 3; j++) {
-      acc_blocks[time_ms/IMU_BLOCK_MS - 1][j] = (float) block_sum[j] / IMU_BLOCK_MS;
-      block_sum[j] = 0;
-    }
-  }
-  if (time_ms == IMU_BLOCKS*IMU_BLOCK_MS) {
-    for (int j = 0; j < 3; j++) {
-      gyro_mean[j] = (float) gyro_sum[j] / time_ms;
-    }
-    time_ms = 0;
-    CAL_AccStep();
-    imu_capture_state = IMU_CAPTURE_IDLE;
-  }
-}
-
-void CAL_SetYawZero(void) {
-  float yaw, sin, cos;
-  float q_v0[4] = {0, 0, 1, 0}; //forward vector
-  vectRot(q_v0, q0, q_v0);
-  yaw = atan2(-q_v0[1], q_v0[2]);
-  sin_cos(yaw/2*180/PI, &sin, &cos);
-  q0_yawzero[0] = cos;
-  q0_yawzero[1] = 0;
-  q0_yawzero[2] = 0;
-  q0_yawzero[3] = -sin;
 }

@@ -35,7 +35,7 @@ static void imu_int_to_float(ICM20602* ICM, int16_t input[7], float output[7]) {
 
 
 
-HAL_StatusTypeDef ICM20602_Init(ICM20602* ICM, float abeta[6], float gbeta[3]) {
+HAL_StatusTypeDef ICM20602_Init(ICM20602* ICM, const float abeta[6], const float gbeta[3]) {
   SPI_HandleTypeDef* SPI_Bus = ICM->SPI_Bus;
   GPIO_TypeDef* CS_Port = ICM->CS_Port;
   uint16_t CS_Pin = ICM->CS_Pin;

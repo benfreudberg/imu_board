@@ -11,102 +11,11 @@
 #include <math.h>
 #include <string.h>
 
-static void GaussNewton_Residuals(float32_t residuals[120], const float32_t data[360], const float32_t beta[6]) {
-  for (int i = 0; i < 120; i++) {
-    residuals[i] = 1;
-    for (int j = 0; j < 3; j++) {
-      residuals[i] -= beta[3 + j] * beta[3 + j] * (data[i*3 + j] - beta[j]) * (data[i*3 + j] - beta[j]);
-    }
-  }
-}
-
-static void GaussNewton_Jacobian(float32_t jacobian_data[360], const float32_t data[360], const float32_t beta[6]) {
-  for (int i = 0; i < 120; i++) {
-    for (int j = 0; j < 3; j++) {
-      jacobian_data[i*6 + j] = 2*beta[3 + j] * beta[3+j] * (data[i*3 + j] - beta[j]);
-      jacobian_data[i*6 + j + 3] = -2*beta[3 + j] * (data[i*3 + j] - beta[j]) * (data[i*3 + j] - beta[j]);
-    }
-  }
-}
-
-static void GaussNewton_Step(const float32_t data[360], float32_t beta[6]) {
-  static float32_t residuals[120];
-  GaussNewton_Residuals(residuals, data, beta);
-  arm_matrix_instance_f32 R;
-  arm_mat_init_f32(&R, 120, 1, residuals);
-  
-  static float32_t J_f32[720];
-  GaussNewton_Jacobian(J_f32, data, beta);
-  arm_matrix_instance_f32 J;
-  arm_mat_init_f32(&J, 120, 6, J_f32);
-    
-  static float32_t JT_f32[720];
-  arm_matrix_instance_f32 JT;
-  arm_mat_init_f32(&JT, 6, 120, JT_f32);
-  arm_mat_trans_f32(&J, &JT);
-  
-  static float32_t JTJ_f32[36];
-  arm_matrix_instance_f32 JTJ;
-  arm_mat_init_f32(&JTJ, 6, 6, JTJ_f32);
-  
-  static float32_t JTJI_f32[36];
-  arm_matrix_instance_f32 JTJI;
-  arm_mat_init_f32(&JTJI, 6, 6, JTJI_f32);
-  
-  static float32_t JTJIJT_f32[720];
-  arm_matrix_instance_f32 JTJIJT;
-  arm_mat_init_f32(&JTJIJT, 6, 120, JTJIJT_f32);
-  
-  static float32_t D_f32[6];
-  arm_matrix_instance_f32 D;
-  arm_mat_init_f32(&D, 6, 1, D_f32);
-  
-  
-  arm_mat_mult_f32(&JT, &J, &JTJ);
-  arm_mat_inverse_f32(&JTJ, &JTJI);
-  arm_mat_mult_f32(&JTJI, &JT, &JTJIJT);
-  arm_mat_mult_f32(&JTJIJT, &R, &D);
-  
-  for (int i = 0; i < 6; i++) {
-    beta[i] -= D_f32[i];
-  }
-}
-
 // false for NaN and infinity. Looks at the bits because the release build is allowed to optimize isfinite() away (-Ofast)
 bool is_number(float x) {
   uint32_t bits;
   memcpy(&bits, &x, sizeof(bits));
   return (bits & 0x7f800000) != 0x7f800000;
-}
-
-// how far the calibrated readings are from a length of 1 (rms)
-float GaussNewton_FitError(const float32_t data[360], const float32_t beta[6]) {
-  float sum_sqrs = 0;
-  for (int i = 0; i < 120; i++) {
-    float vec[3];
-    for (int j = 0; j < 3; j++) {
-      vec[j] = (data[i*3 + j] - beta[j]) * beta[j + 3];
-    }
-    float error = vectMag(vec, 3) - 1;
-    sum_sqrs += error*error;
-  }
-  return sqrtf(sum_sqrs / 120);
-}
-
-void GaussNewton(const float32_t data[360], float32_t beta[6]) {
-  float32_t change = 100;
-  int step = 0;
-  while (change > 0.00004 && step++ < 100) {
-    float32_t old_beta[6];
-    for (int i = 0; i < 6; i++) {
-      old_beta[i] = beta[i];
-    }
-    GaussNewton_Step(data, beta);
-    change = 0;
-    for (int i = 0; i < 6; i++) {
-      change += fabs((beta[i] - old_beta[i])/old_beta[i]);
-    }
-  }
 }
 
 void quatProd(float result[4], const float qa[4], const float qb[4]) {
@@ -146,7 +55,7 @@ float vectMag(const float vec[], int len) {
 
 void vectNormalize(float vec[], int len) {
   float mag = vectMag(vec, len);
-  // a zero vector has no direction - leave it alone, dividing by 0 would give NaNs that never leave the kalman filter
+  // a zero vector has no direction - leave it alone, dividing by 0 would give NaNs
   if (mag == 0) return;
   for (int i = 0; i < len; i++) {
     vec[i] = vec[i]/mag;

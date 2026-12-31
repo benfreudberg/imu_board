@@ -85,7 +85,7 @@ typedef struct  {
 //    ICM20602_Result_Error,              /*!< Unknown error */
 //} ICM20602_Result;
 
-HAL_StatusTypeDef ICM20602_Init(ICM20602* ICM, float abeta[6], float gbeta[3]);
+HAL_StatusTypeDef ICM20602_Init(ICM20602* ICM, const float abeta[6], const float gbeta[3]);
 void ICM20602_Read(ICM20602* ICM, float IMU_floats[7], int16_t IMU_raw[7]);
 
 #endif

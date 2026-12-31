@@ -28,7 +28,7 @@
 #include "usbd_custom_hid_if.h"
 
 /* USER CODE BEGIN Includes */
-
+#include "usb_tracker.h"
 /* USER CODE END Includes */
 
 /* USER CODE BEGIN PV */
@@ -67,6 +67,9 @@ extern USBD_DescriptorsTypeDef CUSTOM_HID_Desc;
 void MX_USB_Device_Init(void)
 {
   /* USER CODE BEGIN USB_Device_Init_PreTreatment */
+  // two interfaces instead of the generated single one
+  USB_Tracker_Init();
+  return;
 
   /* USER CODE END USB_Device_Init_PreTreatment */
 

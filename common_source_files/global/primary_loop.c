@@ -13,8 +13,8 @@
 #include "head_tracker_usb_packet.h"
 #include "global_variables.h"
 #include "tim.h"
-#include "usb_device.h"
-#include "usbd_customhid.h"
+#include "usb_tracker.h"
+#include "setup.h"
 //debug
 #include "usart.h"
 
@@ -33,20 +33,16 @@ static void send_attitude(void) {
   float q0_base_rot_inv[4];
   quatConj(q0_base_rot_inv, q0_base_rot);
 
-  bool zero_yaw_b = yaw_zero_request_b;
-  if (zero_yaw_b) {
-    yaw_zero_request_b = false;
+  if (center_request_b) {
+    center_request_b = false;
     ATT_FinishYawCorrection(&att0);
+    CAL_Center();
+    // the user looks at the screen now, so this is also the best place to learn the magnetic field
+    ATT_RelearnField(&att0);
   }
   float q_out[4];
   ATT_GetOutput(&att0, q_out);
   quatProd(q0, q_out, q0_base_rot_inv);
-
-  if (zero_yaw_b) {
-    CAL_SetYawZero();
-    // the user looks at the screen now, so this is also the best place to learn the magnetic field
-    ATT_RelearnField(&att0);
-  }
 
   uint16_t ypr[3];
   STATE_QtoYPR(q0, ypr);
@@ -56,7 +52,7 @@ static void send_attitude(void) {
 //  usb_packet.x =  (uint16_t)(translation_state[1][0] * (1<<15));
 //  usb_packet.y =  (uint16_t)(translation_state[1][1] * (1<<15));
 //  usb_packet.z =  (uint16_t)(translation_state[1][2] * (1<<15));
-  USBD_CUSTOM_HID_SendReport(&hUsbDeviceFS, (uint8_t*)&usb_packet, sizeof(USB_TrackerPacket_t));
+  USB_Tracker_SendGamepad(&usb_packet, sizeof(usb_packet));
 }
 
 static void collect_data_and_run_filter(bool mmc_new_data_b, int time_ms) {
@@ -68,7 +64,7 @@ static void collect_data_and_run_filter(bool mmc_new_data_b, int time_ms) {
   ATT_Predict(&att0, IMU0_floats + 4, dt);
   send_attitude();
 
-  CAL_ImuProcess(IMU0_raw);
+  SETUP_Process(IMU0_raw);
 
   //read mag
   if (mmc_new_data_b) {
