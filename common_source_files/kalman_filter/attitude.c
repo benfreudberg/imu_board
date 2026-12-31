@@ -18,6 +18,7 @@
 #define CORRECT_EVERY 10   // samples per correction
 #define START_SAMPLES 200
 #define STILL_SAMPLES 500
+#define START_TIME 10      // s
 #define OUTPUT_LARGE (0.5f*DEG)
 
 const Att_Config_t ATT_DEFAULT_CONFIG = {
@@ -31,6 +32,8 @@ const Att_Config_t ATT_DEFAULT_CONFIG = {
     .mag_field_walk   = 0.0003f,
     .mag_offset_walk  = 0.0001f,
     .mag_gate         = 0.1f,
+    .mag_max_gyro_step   = 0.05f * DEG,
+    .mag_max_offset_step = 0.1f,
     .mag_relearn_s    = 10,
     .still_noise      = 0.02f * DEG,
     .still_shake      = 2,
@@ -85,9 +88,10 @@ void ATT_Init(Attitude_t *att, const Att_Config_t *cfg, const float gyro_offset[
   memset(att, 0, sizeof(*att));
   att->cfg = *cfg;
   att->q[0] = 1;
+  att->start_mag_sigma = mag_offset_sigma;
   for (int i = 0; i < 3; i++) {
     att->gyro_offset[i] = gyro_offset ? gyro_offset[i] : 0;
-    att->mag_offset[i] = mag_offset ? mag_offset[i] : 0;
+    att->mag_offset[i] = att->start_mag_offset[i] = mag_offset ? mag_offset[i] : 0;
     att->P[TH + i][TH + i] = i < 2 ? 0.05f*0.05f : 0; // heading is defined by the first magnetometer readings
     att->P[GO + i][GO + i] = gyro_offset_sigma*gyro_offset_sigma;
     att->P[MO + i][MO + i] = mag_offset_sigma*mag_offset_sigma;
@@ -124,9 +128,16 @@ void ATT_FinishYawCorrection(Attitude_t *att) {
   att->pending[2] = 0;
 }
 
+// makes 3 elements of the gain smaller if they would change the state by more than max
+static void limit_step(float K[3], float residual, float max) {
+  float step = length(K)*fabsf(residual);
+  if (step > max) for (int i = 0; i < 3; i++) K[i] *= max/step;
+}
+
 // Applies one scalar measurement: residual = H*error + noise. h lists the non-zero elements of H.
-// Elements of the gain below first_free are kept at 0 for magnetometer updates, so that they never change the tilt.
-static void scalar_update(Attitude_t *att, float x[N], const float h[N], float residual, float variance, bool keep_tilt) {
+// With mag_time (s since the last correction) the gain is limited for the magnetometer: it never changes the tilt and
+// changes the offsets only slowly. The update of P is valid for any gain, so the uncertainty stays honest.
+static void scalar_update(Attitude_t *att, float x[N], const float h[N], float residual, float variance, float mag_time) {
   float PH[N], K[N], S = variance;
   for (int i = 0; i < N; i++) {
     PH[i] = 0;
@@ -134,7 +145,11 @@ static void scalar_update(Attitude_t *att, float x[N], const float h[N], float r
   }
   for (int j = 0; j < N; j++) if (h[j] != 0) { S += h[j]*PH[j]; residual -= h[j]*x[j]; }
   for (int i = 0; i < N; i++) K[i] = PH[i]/S;
-  if (keep_tilt) K[TH] = K[TH + 1] = 0;
+  if (mag_time > 0) {
+    K[TH] = K[TH + 1] = 0;
+    limit_step(K + GO, residual, att->cfg.mag_max_gyro_step*mag_time);
+    limit_step(K + MO, residual, att->cfg.mag_max_offset_step*mag_time);
+  }
   for (int i = 0; i < N; i++) {
     x[i] += K[i]*residual;
     for (int j = 0; j <= i; j++) {
@@ -245,6 +260,10 @@ void ATT_SetMagOffset(Attitude_t *att, const float offset[3], float sigma) {
 
 void ATT_RelearnField(Attitude_t *att) {
   att->relearn_field = true;
+  if (att->run_time < START_TIME) {
+    // the device was probably still being plugged in and moved to its place, in a different field
+    ATT_SetMagOffset(att, att->start_mag_offset, att->start_mag_sigma);
+  }
 }
 
 static void find_stillness(Attitude_t *att, const float gyro[3], float dt, float x[N], bool *updated) {
@@ -262,7 +281,9 @@ static void find_stillness(Attitude_t *att, const float gyro[3], float dt, float
     mean[i] = att->still_sum[i]/STILL_SAMPLES;
     float var = att->still_sum_sqr[i]/STILL_SAMPLES - mean[i]*mean[i];
     shake += var > 0 ? var : 0;
-    if (fabsf(mean[i]) > c->still_max_rate + 3*sqrtf(att->P[GO + i][GO + i])) still = false;
+    // judged with and without the learned offset, otherwise a wrong one could never be corrected again
+    float rate = fminf(fabsf(mean[i]), fabsf(mean[i] + att->gyro_offset[i]));
+    if (rate > c->still_max_rate + 3*sqrtf(att->P[GO + i][GO + i])) still = false;
     att->still_sum[i] = att->still_sum_sqr[i] = 0;
   }
   shake = sqrtf(shake/3);
@@ -272,7 +293,7 @@ static void find_stillness(Attitude_t *att, const float gyro[3], float dt, float
     for (int i = 0; i < 3; i++) {
       float h[N] = {0};
       h[GO + i] = 1;
-      scalar_update(att, x, h, mean[i], sigma*sigma, false);
+      scalar_update(att, x, h, mean[i], sigma*sigma, 0);
     }
     *updated = true;
   }
@@ -317,6 +338,7 @@ void ATT_Correct(Attitude_t *att, const float gyro[3], const float acc[3], const
 
   // prediction of the uncertainty: rotation error -= R*dt * gyro offset error
   float T = att->dt_sum, n = att->count;
+  if (att->run_time < START_TIME) att->run_time += T;
   for (int i = 0; i < 3; i++) for (int j = 0; j < N; j++) {
     float d = 0;
     for (int k = 0; k < 3; k++) d += att->rot_dt[i][k]*att->P[GO + k][j];
@@ -353,7 +375,7 @@ void ATT_Correct(Attitude_t *att, const float gyro[3], const float acc[3], const
   }
   for (int i = 0; i < 2; i++) {
     h[VE + i] = 1;
-    scalar_update(att, x, h, -att->vel[i], c->vel_noise*c->vel_noise/T, false);
+    scalar_update(att, x, h, -att->vel[i], c->vel_noise*c->vel_noise/T, 0);
     h[VE + i] = 0;
   }
 
@@ -385,7 +407,7 @@ void ATT_Correct(Attitude_t *att, const float gyro[3], const float acc[3], const
         if (i == 1) h[TH + 2] = -f[0];
         h[MF + i] = 1;
         for (int j = 0; j < 3; j++) h[MO + j] = R[i][j];
-        scalar_update(att, x, h, r[i], c->mag_noise*c->mag_noise, true);
+        scalar_update(att, x, h, r[i], c->mag_noise*c->mag_noise, T);
       }
     } else {
       att->mag_bad_time += T;

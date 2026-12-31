@@ -25,6 +25,9 @@ typedef struct {
   float mag_field_walk;    // 1/sqrt(s)
   float mag_offset_walk;   // 1/sqrt(s)
   float mag_gate;          // largest accepted difference from the expected field
+  // A changing field must not be mistaken for a sensor offset, so the magnetometer can only change these slowly:
+  float mag_max_gyro_step;   // rad/s per s, gyro offset
+  float mag_max_offset_step; // 1/s, magnetometer offset
   float mag_relearn_s;     // a different field is accepted as the new one after this time
   float still_noise;       // rad/s, how well the average of a still period shows the gyro offset
   float still_shake;       // part of the shaking (std. deviation) that is added to still_noise
@@ -56,6 +59,8 @@ typedef struct {
   float start_acc[3], start_mag[3];
   int start_mag_count;
   float mag_bad_time;
+  float run_time;          // s, stops counting after START_TIME
+  float start_mag_offset[3], start_mag_sigma;
   float mag_recent[3];     // field seen in the last second, world axes
   bool field_known;
   bool relearn_field;

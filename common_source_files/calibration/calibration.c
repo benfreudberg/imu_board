@@ -116,7 +116,9 @@ static void fit_offset_scale(const float32_t data[360], const float default_beta
 
 // The filter learns the gyro and magnetometer offsets by itself after every start, nothing is saved while it runs
 void CAL_StartAttitude(void) {
-  ATT_Init(&att0, &ATT_DEFAULT_CONFIG, NULL, 2.0/180*PI, NULL, 1);
+  // assumed errors: 1 deg/s after the gyro calibration, and 0.3 of the earth's field because the magnetometer's own offset
+  // is measured at power-up and only parts on the board or magnets nearby are left
+  ATT_Init(&att0, &ATT_DEFAULT_CONFIG, NULL, 1.0/180*PI, NULL, 0.3);
 }
 
 static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
