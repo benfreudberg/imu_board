@@ -19,6 +19,7 @@
 #define START_SAMPLES 200
 #define STILL_SAMPLES 500
 #define START_TIME 10      // s
+#define PLACED_TIME 5      // s
 #define OUTPUT_LARGE (0.5f*DEG)
 
 const Att_Config_t ATT_DEFAULT_CONFIG = {
@@ -340,7 +341,12 @@ void ATT_Correct(Attitude_t *att, const float gyro[3], const float acc[3], const
 
   // prediction of the uncertainty: rotation error -= R*dt * gyro offset error
   float T = att->dt_sum, n = att->count;
-  if (att->run_time < START_TIME) att->run_time += T;
+  if (att->run_time < START_TIME) {
+    bool placed_b = att->run_time >= PLACED_TIME;
+    att->run_time += T;
+    // It was probably plugged in close to the PC and then moved to its place, so the field is learned again there
+    if (!placed_b && att->run_time >= PLACED_TIME) ATT_RelearnField(att);
+  }
   for (int i = 0; i < 3; i++) for (int j = 0; j < N; j++) {
     float d = 0;
     for (int k = 0; k < 3; k++) d += att->rot_dt[i][k]*att->P[GO + k][j];

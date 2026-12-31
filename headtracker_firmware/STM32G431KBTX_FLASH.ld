@@ -37,17 +37,27 @@ _Min_Stack_Size = 0x400 ;	/* required amount of stack */
 MEMORY
 {
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 32K
-  FLASH    (rx)    : ORIGIN = 0x8000000,   LENGTH = 128K
+  /* the same as in setup_protocol.h. The last 4K are reserved for settings */
+  BOOTLOADER (rx)  : ORIGIN = 0x8000000,   LENGTH = 16K
+  FLASH    (rx)    : ORIGIN = 0x8004000,   LENGTH = 108K
 }
 
 /* Sections */
 SECTIONS
 {
+  /* The finished bootloader, see app_info.c */
+  .bootloader :
+  {
+    KEEP(*(.bootloader))
+  } >BOOTLOADER
+
   /* The startup code into "FLASH" Rom type memory */
   .isr_vector :
   {
     . = ALIGN(4);
     KEEP(*(.isr_vector)) /* Startup code */
+    . = 0x1E0; /* APP_INFO_OFFSET */
+    KEEP(*(.app_info))
     . = ALIGN(4);
   } >FLASH
 

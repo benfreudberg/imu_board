@@ -15,8 +15,6 @@
 #define SIGN(x)   x/fabs(x)
 
 bool is_number(float x);
-void GaussNewton(const float32_t* data, float32_t* beta);
-float GaussNewton_FitError(const float32_t* data, const float32_t* beta);
 void quatProd(float result[4], const float qa[4], const float qb[4]);
 void quatConj(float result[4], const float q[4]);
 void vectRot(float v_out[4], const float q[4], const float v_in[4]);

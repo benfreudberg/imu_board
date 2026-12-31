@@ -9,40 +9,17 @@
 #include "global_variables.h"
 #include "spi.h"
 #include "tim.h"
-#include "memory_storage_map.h"
+#include "calibration.h"
 #include "FM25L16B.h"
 #include "leds.h"
 
 void Init(void) {
-  // Default values in case there's nothing in memory.
-  CAL_Data_t cal_data = CAL_DEFAULTS;
-  Config_Data_t config_data = {
-      .top_face_number   = 1,
-      .front_face_number = 3,
-  };
-
   FM25.SPI_Bus = &hspi1;
   FM25.cs_port = CS_FRAM0_GPIO_Port;
   FM25.cs_pin  = CS_FRAM0_Pin;
 
-  // check memory for calibration values
-  uint32_t data_version_code;
-  MEM_ReadDataVersionCode(&data_version_code);
-  if (data_version_code != DATA_VERSION_CODE) {
-    MEM_WriteCalData(&cal_data);
-    MEM_WriteConfigData(&config_data);
-
-    data_version_code = DATA_VERSION_CODE;
-    MEM_WriteDataVersionCode(&data_version_code);
-  } else {
-    MEM_ReadCalData(&cal_data);
-    CAL_ReplaceInvalidData(&cal_data);
-// comment this out so that it will always use the hard-coded values since i'm too lazy to create a user interface to do this
-//    MEM_ReadConfigData(&config_data);
-  }
-
-  //set base_q
-  Configuration_SetBaseQ(config_data.top_face_number, config_data.front_face_number, q0_base_rot);
+  // calibration and mounting from memory
+  CAL_Load();
 
   //imu initialization
   ICM0.SPI_Bus = &hspi1;
@@ -55,7 +32,7 @@ void Init(void) {
   HAL_GPIO_WritePin(ICM0.CS_Port, ICM0.CS_Pin, GPIO_PIN_SET);
 
   HAL_Delay(100);
-  while (ICM20602_Init(&ICM0, cal_data.acc0beta, cal_data.gyro0beta) != HAL_OK);
+  while (ICM20602_Init(&ICM0, CAL_GetData()->acc0beta, CAL_GetData()->gyro0beta) != HAL_OK);
 
 
   //mmc initialization
