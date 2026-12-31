@@ -4,7 +4,8 @@ You only need to calibrate the device once. It's done with the [setup program](.
 
 <img src="./imgs/setup_calibration.png" alt="calibration" width="700"/>
 
-* You hold the device in six positions, so that each of its sides points up once: face up, face down, and then with the cable up, left, down and right while the components face you. The solid picture shows how you hold it now, the blue one shows how you should hold it.
+* Lay the device flat on the table first, with the components up and the cable to the left. From this the program knows where you are, so that its picture of the device matches what you see.
+* Then you hold it in five more positions, so that each of its sides points up once: face down, and then with the cable up, left, down and right while the components face you. The solid picture shows how you hold it now, the blue one shows how you should hold it.
 * The first position is also used for the gyroscope, so hold the device against a table in order to make sure it is perfectly still. In the other positions you can hold it in your hand.
 * The orientation only has to be roughly right. The picture turns green when it is, and the program continues by itself when the device was still for long enough.
 * The result is saved on the device when all six sides are done. If something went wrong or if you cancel, the old calibration is kept.

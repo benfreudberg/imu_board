@@ -19,12 +19,12 @@ namespace TrackerSetup {
 class MainWindow {
     static readonly string[] SideNames = { "Face up", "Cable down", "Cable left", "Cable right", "Cable up", "Face down" };
     static readonly string[] SideTexts = {
-        "Lay the tracker on the table with its components up.",
+        "Components up, cable to the left. Hold it against the table so that it is perfectly still.",
         "Turn it like a steering wheel until the cable points down. The components still face you.",
         "Turn it like a steering wheel until the cable points to the left. The components still face you.",
         "Turn it like a steering wheel until the cable points to the right. The components still face you.",
         "Hold it upright in front of you. The components face you and the cable points up.",
-        "Turn it over, so that its components point down."
+        "Turn it over, so that its components point down. The solid picture shows how you hold it now, the blue one shows how you should hold it."
     };
     static readonly string[] SideDescriptions = {
         "the components", "the end opposite the cable", "side 3 (buttons)", "side 4 (opposite the buttons)", "the cable", "the bottom"
@@ -50,7 +50,6 @@ class MainWindow {
     MountingRun mounting;
     bool saving, updating;
     int sidesDone;
-    double? calibrationYaw;
     double progressBefore;
     DateTime progressTime; // since when nothing has happened
     DateTime centered;
@@ -130,7 +129,7 @@ class MainWindow {
         shownState = (TrackerState)(-1); // show everything again
         head.ShowMirror();
         head.SetAttitude(Rot.None);
-        head.SetMounting(tracker.State == TrackerState.Ready ? tracker.Settings.Mounting : null);
+        ShowSavedMounting();
         if (page == Page.Calibration) OpenCalibration();
         if (page == Page.Mounting) BeginMounting();
         if (page == Page.Update) {
@@ -198,7 +197,7 @@ class MainWindow {
                 SetText("StateText", "Tracker connected, firmware " + info.Version);
                 SetText("CalibrateNote", info.Calibrated ? "Done. You don't have to do it again." : "Not done yet. It takes about a minute.");
                 SetText("MountNote", info.MountingSet ? "Done. Do it again if you attach the tracker in a different way."
-                                                      : "Not done yet. The tracker has to lie flat, with its cable to the left.");
+                                                      : "Not done yet. Attach the tracker to your headphones and put them on.");
                 Get<Button>("CalibrateButton").Content = info.Calibrated ? "Repeat" : "Start";
                 Get<Button>("MountButton").Content = info.MountingSet ? "Repeat" : "Start";
                 Get<Button>("CalibrateButton").Style = (Style)Window.Resources[info.Calibrated ? typeof(Button) : (object)"Primary"];
@@ -206,7 +205,7 @@ class MainWindow {
                 SetText("UpdateNote", "Version " + info.Version + " is installed.");
                 SetText("UpdateText", "Version " + info.Version + " is on the tracker. An update takes a few seconds, your calibration and the mounting are kept.");
                 SetText("SettingsText", Describe(info, settings));
-                if (page == Page.Home || page == Page.More) head.SetMounting(settings.Mounting);
+                if (page == Page.Home || page == Page.More) ShowSavedMounting();
                 break;
             case TrackerState.Bootloader:
                 SetText("StateText", "Tracker connected, waiting for firmware");
@@ -237,6 +236,11 @@ class MainWindow {
                 ShowProblem("Plug in the tracker", "Connect the tracker to a USB port. It is found automatically.");
                 break;
         }
+    }
+
+    /// <summary>The tracker on the head, if it's known how it sits there.</summary>
+    void ShowSavedMounting() {
+        head.SetMounting(tracker.State == TrackerState.Ready && tracker.Info.MountingSet ? tracker.Settings.Mounting : null);
     }
 
     void ShowProblem(string title, string text) {
@@ -287,14 +291,12 @@ class MainWindow {
     void OpenCalibration() {
         saving = false;
         SetText("CalibrationTitle", "Calibrate the sensors");
-        SetText("CalibrationText", "You will hold the tracker in six positions. The solid picture shows how you hold it now, the blue one shows how you " +
-                                   "should hold it. It only has to be roughly right.\n\n" +
-                                   "Lay it on the table with its components up and click Start.");
+        SetText("CalibrationText", "Lay the tracker flat on the table like in the picture: components up, cable to the left. Hold it still and click Start.\n\n" +
+                                   "After that, the program shows you five more positions.");
         SetText("CalibrationHint", "");
         ShowCalibrationButtons("Start", "Cancel");
         SetVisible("CalibrationProgress", false);
         SetVisible("CalibrationSides", false);
-        calibrationYaw = null;
     }
 
     void ShowCalibrationButtons(string start, string back) {
@@ -304,8 +306,7 @@ class MainWindow {
     }
 
     void StartCalibration() {
-        if (last == null || calibrationYaw == null) return;
-        calibration = new CalibrationRun(calibrationYaw.Value, last);
+        calibration = new CalibrationRun();
         sidesDone = 0;
         progressTime = DateTime.Now;
         ShowCalibrationButtons(null, "Cancel");
@@ -314,13 +315,12 @@ class MainWindow {
     }
 
     void UpdateCalibration(List<Status> reports) {
-        if (reports.Count == 0) return;
         CalibrationRun run = calibration;
         if (run == null) {
-            if (calibrationYaw == null) calibrationYaw = CalibrationRun.GuessYaw(last, tracker.Settings);
-            board.Show(Rot.AroundZ(calibrationYaw.Value)*last.Board);
+            board.ShowGoal(CalibrationRun.Start);
             return;
         }
+        if (reports.Count == 0) return;
         foreach (Status s in reports) run.Add(s);
         if (saving) {
             board.Show(run.Attitude);
@@ -338,14 +338,16 @@ class MainWindow {
         }
 
         int target = run.Target;
-        board.Show(run.Attitude, run.Goal, target, run.Reached);
+        // it isn't known where the user is before the first position is done, so the picture of the tracker would be wrong
+        if (run.RestDone) board.Show(run.Attitude, run.Goal, target, run.Reached);
+        else board.ShowGoal(run.Goal);
         SetText("CalibrationTitle", SideNames[target - 1]);
-        SetText("CalibrationText", SideTexts[target - 1] + (run.RestDone ? "" : " Hold it against the table so that it is perfectly still."));
+        SetText("CalibrationText", SideTexts[target - 1]);
         ShowProgress("CalibrationProgress", run.Progress);
         bool slow = DateTime.Now - progressTime > TimeSpan.FromSeconds(10);
         SetText("CalibrationHint",
             run.TurnedAway ? "Turn the components towards you, like in the blue picture." :
-            !run.Reached ? "Turn it to the blue position." :
+            !run.Reached ? (run.RestDone ? "Turn it to the blue position." : "Lay it flat on the table, like in the picture.") :
             !slow ? "Hold it still\u2026" :
             !run.RestDone ? "It still moves a bit. Press it firmly against the table, or let go of it."
                           : "It moves too much. Hold it against something, for example the edge of the table.");
@@ -368,11 +370,10 @@ class MainWindow {
         if (run.Failed) {
             SetText("CalibrationTitle", "That didn't work");
             SetText("CalibrationText", "The measurements don't fit together, probably because the tracker moved. Nothing was changed. " +
-                                       "Lay the tracker on the table again and click Try again.");
+                                       "Lay the tracker on the table like in the picture again and click Try again.");
             ShowCalibrationButtons("Try again", "Close");
             saving = false;
             calibration = null;
-            calibrationYaw = run.Yaw;
             return;
         }
         SetText("CalibrationTitle", "Saving\u2026");

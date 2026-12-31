@@ -137,13 +137,15 @@ static class Shape {
 
     /// <summary>The same tracker in one color.</summary>
     public static Model3DGroup Ghost(Color color) {
+        // darker, so that it's visible which side has the components
+        Color parts = Color.FromRgb((byte)(color.R*0.45), (byte)(color.G*0.45), (byte)(color.B*0.6));
         Model3DGroup g = new Model3DGroup();
         g.Children.Add(Box(0, 0, 0, 25, 43, 1.6, color));
-        g.Children.Add(Box(-0.8, -19.5, 2.1, 7.5, 5.6, 2.7, color));
-        g.Children.Add(Box(4.3, 2, 1.5, 7, 7, 1.4, color));
-        g.Children.Add(Box(-8, 8, 1.6, 4, 5, 1.6, color));
-        g.Children.Add(Box(-1, -9, 1.6, 6.5, 3.5, 1.7, color));
-        foreach (double y in new[] { -18.0, -8.6, -1.4 }) g.Children.Add(Box(-9.8, y, 2.2, 3.5, 6, 2.8, color));
+        g.Children.Add(Box(-0.8, -19.5, 2.1, 7.5, 5.6, 2.7, parts));
+        g.Children.Add(Box(4.3, 2, 1.5, 7, 7, 1.4, parts));
+        g.Children.Add(Box(-8, 8, 1.6, 4, 5, 1.6, parts));
+        g.Children.Add(Box(-1, -9, 1.6, 6.5, 3.5, 1.7, parts));
+        foreach (double y in new[] { -18.0, -8.6, -1.4 }) g.Children.Add(Box(-9.8, y, 2.2, 3.5, 6, 2.8, parts));
         AddCable(g, color);
         g.Children.Add(Box(0, 4, -0.85, 14, 3, 0.1, Colors.White));
         g.Children.Add(Box(0, -2, -0.85, 18, 1.5, 0.1, Colors.White));
@@ -279,6 +281,13 @@ class BoardScene {
     public BoardScene(Decorator place) {
         scene = new Scene(place);
         scene.LookFrom(0, 28, 190);
+    }
+
+    /// <summary>Only how it should be held.</summary>
+    public void ShowGoal(Rot newGoal) {
+        ghost.Transform = Place(newGoal);
+        step = 0;
+        scene.Show(null, ghost);
     }
 
     public void Show(Rot attitude) {

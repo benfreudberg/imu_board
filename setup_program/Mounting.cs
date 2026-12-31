@@ -7,8 +7,9 @@ namespace TrackerSetup {
 /// and nodding shows what is left and right.</summary>
 class MountingRun {
     const int NodsNeeded = 3;
-    const double NodStart = 12*Rot.Degree, MinTilt = 5*Rot.Degree;
-    const double NodEnd = 0.4; // part of the largest tilt, because nobody comes back to exactly the same position
+    const double NodStart = 15*Rot.Degree, MinTilt = 5*Rot.Degree;
+    const double NodEnd = 0.4; // part of the nod, because nobody comes back to exactly the same position
+    const double UpRatio = 1.3; // a nod goes at least this much further than a look up before it
     const double MaxDifference = 15*Rot.Degree; // between the nods
     // Nobody nods perfectly straight, the measured direction can be off by a few degrees. If one side of the tracker points
     // almost forward, it's more likely that it points exactly forward.
@@ -20,6 +21,7 @@ class MountingRun {
     Rot start;   // attitude of the board while looking straight ahead
     Rot upright; // the same with the exact direction of gravity
     Vec lowest;
+    double highestAngle, lowestAngle; // how far down the head was tilted before and during the nod
     bool nodding;
     double sumXX, sumXY, sumYY;
     double yaw;
@@ -62,16 +64,35 @@ class MountingRun {
             sumXY += tilt.X*tilt.Y;
             sumYY += tilt.Y*tilt.Y;
         }
-        if (!nodding && angle > NodStart) {
+        // The first one was down, so it's up if it goes the other way. To the side counts too, that's a mistake that Finish finds.
+        if (nods.Count > 0 && tilt.Dot(nods[0].Unit) < -0.7*angle) {
+            if (nods.Count == 1 && angle > UpRatio*nods[0].Length) {
+                // this one goes much further, so the first one was only a look up
+                nods.Clear();
+                highestAngle = 0;
+                nodding = false;
+            } else {
+                angle = -angle;
+            }
+        }
+        if (!nodding) {
+            // It has to go down again from the highest point since the last nod. The angle alone isn't enough, after a deep
+            // nod it's still large on the way back.
+            highestAngle = Math.Min(highestAngle, angle);
+            if (angle < NodStart || angle - highestAngle < NodStart) return;
             nodding = true;
+            lowestAngle = 0;
+        }
+        if (angle > lowestAngle) {
+            lowestAngle = angle;
             lowest = tilt;
         }
-        if (!nodding) return;
-        if (angle > lowest.Length) lowest = tilt;
-        if (angle > NodEnd*lowest.Length) return;
+        // looking up before the nod doesn't mean that the head comes back to there
+        double before = Math.Max(highestAngle, 0);
+        if (angle - before > NodEnd*(lowestAngle - before)) return;
         nodding = false;
-        // the first one was down, so it was up if it went the other way
-        if (nods.Count == 0 || lowest.Dot(nods[0]) > 0) nods.Add(lowest);
+        highestAngle = angle;
+        nods.Add(lowest);
         if (nods.Count == NodsNeeded) Finish();
     }
 
