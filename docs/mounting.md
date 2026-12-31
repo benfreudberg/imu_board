@@ -24,8 +24,8 @@ You can mount the tracker to headphones or a hat or anything else that is firmly
 
 ## Telling the device how it is mounted
 
-Put your headphones on, open the [setup program](./head_tracking_firmware_user_guide.md#the-setup-program) and click `Start` next to `Set up the mounting`. It will ask you to look straight ahead for a second and then to nod three times. Gravity shows which side of the device is up, and nodding shows which one is forwards. After that you can see a head that moves like yours, so you can check the result before you save it.
+Put on your headgear with the device, open the [setup program](./head_tracking_firmware_user_guide.md#the-setup-program) and click `Start` next to `Set up the mounting`. It will ask you to look straight ahead for a second and then to nod three times. Gravity shows which side of the device is up, and nodding shows which one is forwards. After that you can see a head that moves like yours, so you can check the result before you save it.
 
-You only have to do this again if you attach the device in a different way. If it sits a little differently each time you put on your headphones, that's what centering is for.
+You only have to do this again if you attach the device in a different way. If it sits a little differently each time you put it on, that's what centering is for.
 
 Until you've done this, the device assumes that face 1 is up and face 3 is forwards.

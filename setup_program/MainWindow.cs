@@ -197,7 +197,7 @@ class MainWindow {
                 SetText("StateText", "Tracker connected, firmware " + info.Version);
                 SetText("CalibrateNote", info.Calibrated ? "Done. You don't have to do it again." : "Not done yet. It takes about a minute.");
                 SetText("MountNote", info.MountingSet ? "Done. Do it again if you attach the tracker in a different way."
-                                                      : "Not done yet. Attach the tracker to your headphones and put them on.");
+                                                      : "Not done yet. Attach the tracker to your headgear and put it on.");
                 Get<Button>("CalibrateButton").Content = info.Calibrated ? "Repeat" : "Start";
                 Get<Button>("MountButton").Content = info.MountingSet ? "Repeat" : "Start";
                 Get<Button>("CalibrateButton").Style = (Style)Window.Resources[info.Calibrated ? typeof(Button) : (object)"Primary"];
@@ -401,7 +401,7 @@ class MainWindow {
         head.SetMounting(null);
         head.SetAttitude(Rot.None);
         SetText("MountingTitle", "Set up the mounting");
-        SetText("MountingText", "Attach the tracker firmly to your headphones or your hat, in any position, and put them on. The program finds out how the tracker sits.\n\n" +
+        SetText("MountingText", "Attach the tracker firmly to whatever you wear on your head, in any position, and put it on. The program finds out how the tracker sits.\n\n" +
                                 "Sit the way you do when you play, look straight ahead and click Start.");
         SetText("MountingHint", "");
         SetVisible("MountingProgress", false);

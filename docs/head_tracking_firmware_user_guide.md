@@ -14,7 +14,7 @@ Please install this first.
 * Launch OpenTrack and select `imu_headtracker.ini` as your profile. `Input` should say `Joystick input`. Click the hammer and select the correct device. Make sure that yaw, pitch, and roll have axis 7, 5, and 6 selected respectively.  Click `Start` and you should see the little octopus guy moving around as you rotate the device.
 
 * Each time you want to play:
-  1. Put on your headphones, sit with your head in a neutral position and look straight ahead.
+  1. Put on your headgear with the device, sit with your head in a neutral position and look straight ahead.
   1. Open the setup program, click `Center` and close the program again. The device remembers the center until you unplug it.
   1. Start OpenTrack and then the game.
 
