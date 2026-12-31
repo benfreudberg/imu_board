@@ -346,11 +346,11 @@ class MainWindow {
         board.Update(last.Board, goal, holding);
 
         SetText("CalibrationTitle", SideTitles[goal - 1]);
-        SetText("CalibrationText", SideTexts[goal - 1] + (run.RestDone ? "" : " Then let go of it and don't touch it for a moment."));
+        SetText("CalibrationText", SideTexts[goal - 1] + (run.RestDone ? "" : " Hold it against the table so that it is perfectly still."));
         ShowProgress("CalibrationProgress", run.Progress);
         bool slow = DateTime.Now - progressTime > TimeSpan.FromSeconds(10);
         SetText("CalibrationHint",
-            !run.RestDone ? (slow ? "It still moves a bit. Don't touch the tracker, its cable or the table." : "") :
+            !run.RestDone ? (slow ? "It still moves a bit. Press it firmly against the table, or let go of it." : "") :
             holding ? (slow ? "It moves too much. Hold it against something, for example the edge of the table." : "Hold it still\u2026") :
             run.CurrentSide != 0 && run.IsDone(run.CurrentSide) ? "Got it. Now turn it to the blue position." : "Turn it to the blue position.");
         foreach (int side in new[] { 1, 2, 3, 4, 5, 6 }) {
