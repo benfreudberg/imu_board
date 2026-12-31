@@ -34,10 +34,17 @@ static void send_attitude(void) {
   // the filter works in the board's axes, turn them into the axes of the head
   float q0_base_rot_inv[4];
   quatConj(q0_base_rot_inv, q0_base_rot);
-  quatProd(q0, att0.q, q0_base_rot_inv);
 
-  if (yaw_zero_request_b) {
+  bool zero_yaw_b = yaw_zero_request_b;
+  if (zero_yaw_b) {
     yaw_zero_request_b = false;
+    ATT_FinishYawCorrection(&att0);
+  }
+  float q_out[4];
+  ATT_GetOutput(&att0, q_out);
+  quatProd(q0, q_out, q0_base_rot_inv);
+
+  if (zero_yaw_b) {
     CAL_SetYawZero();
     // the user looks at the screen now, so this is also the best place to learn the magnetic field
     ATT_RelearnField(&att0);

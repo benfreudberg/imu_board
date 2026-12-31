@@ -122,7 +122,7 @@ void CAL_StartAttitude(void) {
     if (!in_range(gyro_offset[i], -0.1, 0.1) || !in_range(mag_offset[i], -4, 4)) known_b = false;
   }
   if (known_b) {
-    ATT_Init(&att0, &ATT_DEFAULT_CONFIG, gyro_offset, 0.3/180*PI, mag_offset, 0.05);
+    ATT_Init(&att0, &ATT_DEFAULT_CONFIG, gyro_offset, 0.3/180*PI, mag_offset, 0.08);
   } else {
     ATT_Init(&att0, &ATT_DEFAULT_CONFIG, NULL, 2.0/180*PI, NULL, 1);
   }

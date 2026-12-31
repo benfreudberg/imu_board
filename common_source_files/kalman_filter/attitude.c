@@ -18,14 +18,16 @@
 #define CORRECT_EVERY 10   // samples per correction
 #define START_SAMPLES 200
 #define STILL_SAMPLES 500
+#define OUTPUT_LARGE (0.5f*DEG)
 
 const Att_Config_t ATT_DEFAULT_CONFIG = {
     .gyro_noise       = 0.01f * DEG,
     .gyro_scale_error = 0.005f,
-    .gyro_offset_walk = 0.002f * DEG,
+    .gyro_offset_walk = 0.02f * DEG,
     .acc_noise        = 0.05f,
     .vel_noise        = 0.3f,
     .mag_noise        = 0.4f,
+    .mag_start_noise  = 0.01f,
     .mag_field_walk   = 0.0003f,
     .mag_offset_walk  = 0.0001f,
     .mag_gate         = 0.1f,
@@ -34,6 +36,9 @@ const Att_Config_t ATT_DEFAULT_CONFIG = {
     .still_shake      = 2,
     .still_max_shake  = 2 * DEG,
     .still_max_rate   = 2 * DEG,
+    .output_time      = 0.5f,
+    .output_rate      = 0.05f * DEG,
+    .output_turn_share = 0.05f,
 };
 
 static void q_mult(float r[4], const float a[4], const float b[4]) {
@@ -96,6 +101,27 @@ void ATT_Predict(Attitude_t *att, const float gyro[3], float dt) {
   q_from_rotation(dq, v);
   q_mult(att->q, att->q, dq);
   q_normalize(att->q);
+
+  const Att_Config_t *c = &att->cfg;
+  float left = length(att->pending);
+  if (left > 0) {
+    // large corrections, for example after switching on, are made faster so that they don't show up as drift later
+    float large = left/OUTPUT_LARGE;
+    float step = left*dt/c->output_time, limit = c->output_rate*(1 + large*large)*dt + c->output_turn_share*length(v);
+    if (step > limit) step = limit;
+    for (int i = 0; i < 3; i++) att->pending[i] *= 1 - step/left;
+  }
+}
+
+void ATT_GetOutput(const Attitude_t *att, float q[4]) {
+  float back[3] = {-att->pending[0], -att->pending[1], -att->pending[2]}, dq[4];
+  q_from_rotation(dq, back);
+  q_mult(q, dq, att->q);
+  q_normalize(q);
+}
+
+void ATT_FinishYawCorrection(Attitude_t *att) {
+  att->pending[2] = 0;
 }
 
 // Applies one scalar measurement: residual = H*error + noise. h lists the non-zero elements of H.
@@ -124,6 +150,7 @@ static void apply_error(Attitude_t *att, const float x[N]) {
   q_mult(att->q, dq, att->q);
   q_normalize(att->q);
   for (int i = 0; i < 3; i++) {
+    if (att->start_count >= START_SAMPLES) att->pending[i] += x[TH + i];
     att->gyro_offset[i] += x[GO + i];
     att->mag_field[i] += x[MF + i];
     att->mag_offset[i] += x[MO + i];
@@ -151,10 +178,13 @@ static void start_field(Attitude_t *att, const float field[3]) {
     for (int k = 0; k < N; k++) JP[i][j] += J[i][k]*att->P[k][j];
   }
   for (int i = 0; i < 3; i++) for (int j = 0; j < N; j++) if (j < MF || j >= MF + 3) att->P[MF + i][j] = att->P[j][MF + i] = JP[i][j];
+  // while the offset is still being learned, the heading can't be held as tightly
+  float start_noise = att->cfg.mag_start_noise;
+  if (att->P[MO][MO] + att->P[MO + 1][MO + 1] + att->P[MO + 2][MO + 2] > 3*0.1f*0.1f) start_noise = fmaxf(start_noise, 0.04f);
   for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
     float p = 0;
     for (int k = 0; k < N; k++) p += JP[i][k]*J[j][k];
-    att->P[MF + i][MF + j] = p + (i == j ? att->cfg.mag_noise*att->cfg.mag_noise*0.01f : 0);
+    att->P[MF + i][MF + j] = p + (i == j ? start_noise*start_noise : 0);
   }
 }
 
@@ -213,11 +243,11 @@ void ATT_SetMagOffset(Attitude_t *att, const float offset[3], float sigma) {
   att->field_known = false;
 }
 
-// true once the offsets have been measured well enough to be worth saving
+// true once the offsets have been measured well enough to be a better start than nothing
 bool ATT_OffsetsKnown(const Attitude_t *att) {
   for (int i = 0; i < 3; i++) {
-    if (att->P[GO + i][GO + i] > (0.05f*DEG)*(0.05f*DEG)) return false;
-    if (att->P[MO + i][MO + i] > 0.03f*0.03f) return false;
+    if (att->P[GO + i][GO + i] > (0.15f*DEG)*(0.15f*DEG)) return false;
+    if (att->P[MO + i][MO + i] > 0.05f*0.05f) return false;
   }
   return att->field_known;
 }
