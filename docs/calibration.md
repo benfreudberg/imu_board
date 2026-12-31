@@ -6,7 +6,7 @@ There is one calibration procedure, for the accelerometer and gyroscope. You onl
 
 For all steps, it is important that the device is as still as possible. Exact orientation is less important.
 
-1. Put the device flat on a table, press and hold B2 and then press B1. Then release both and take your hands off. The green LED flashes rapidly while the device waits a second and then measures for 2 seconds. If it moves in that time, it starts over by itself. When you see the green LED doing a short flash once per second, you have captured your gyroscope calibration data and the first of your `6` sets of accelerometer data.
+1. Put the device flat on a table, press and hold B2 and then press B1. Then release both and keep the device perfectly still. The green LED flashes rapidly while the device waits a second and then measures for 2 seconds. If it moves in that time, it starts over by itself. When you see the green LED doing a short flash once per second, you have captured your gyroscope calibration data and the first of your `6` sets of accelerometer data.
 1. Put the device in a new orientation such that a different face is pointing up. I do this by pressing the board against the side of a table. Press B1, release it and hold the device still until the rapid flashing stops. You'll now see a slightly longer flash on the green LED.
 1. Repeat `step 2` 4 more times until you have done it once for all 6 faces pointing up. The order does not matter, but you must not repeat any faces. (For face 6, you can press it against the underside of a table.)
 1. After the final face, the calculations for calibration will be performed and the new calibration values will be saved to non-volatile memory. They will be loaded each time the device is powered on.
