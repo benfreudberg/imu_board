@@ -52,8 +52,6 @@ class MainWindow {
     int sidesDone;
     double progressBefore;
     DateTime progressTime; // since when nothing has happened
-    int movementsLeft;
-    DateTime movementTime, demonstrationStart;
     DateTime centered;
 
     public MainWindow(IPortFinder finder) {
@@ -422,8 +420,7 @@ class MainWindow {
             return;
         }
         mounting = new MountingRun(tracker.Settings);
-        demonstrationStart = DateTime.Now;
-        movementsLeft = 0;
+        progressTime = DateTime.Now;
         SetText("MountingTitle", "Look straight ahead");
         SetText("MountingText", "Keep your head still for a second.");
         SetVisible("MountingProgress", true);
@@ -433,7 +430,8 @@ class MainWindow {
     void UpdateMounting(List<Status> reports) {
         MountingRun run = mounting;
         if (run == null) return;
-        bool finished = run.Finished, nodded = run.Nodded;
+        bool finished = run.Finished, looked = run.LookedAhead;
+        int nods = run.NodsLeft;
         foreach (Status s in reports) run.Add(s);
 
         if (!run.LookedAhead) {
@@ -441,33 +439,15 @@ class MainWindow {
             return;
         }
         if (!run.Finished) {
-            int movements = run.NodsLeft + run.LeftTiltsLeft + run.RightTiltsLeft;
-            if (movements != movementsLeft) {
-                movementsLeft = movements;
-                movementTime = DateTime.Now;
-            }
-            bool slow = DateTime.Now - movementTime > TimeSpan.FromSeconds(8);
-            double t = (DateTime.Now - demonstrationStart).TotalSeconds;
-            if (!run.Nodded) {
-                SetText("MountingTitle", "Nod three times");
-                SetText("MountingText", "Look down at your chest and then straight ahead again. Move your head straight down and up, like in the picture.");
-                SetText("MountingHint", slow ? "Look further down, until you see your chest, and then straight ahead again." :
-                                        run.NodsLeft == 1 ? "Once more" : run.NodsLeft + " more times");
-                head.SetAttitude(Rot.FromVector(new Vec(-30*Rot.Degree*Bump(t%2.4/1.8), 0, 0)));
-            } else {
-                if (!nodded) {
-                    head.ShowMirror();
-                    demonstrationStart = DateTime.Now;
-                    t = 0;
-                }
-                SetText("MountingTitle", "Tilt your head to both sides");
-                SetText("MountingText", "Move your left ear towards your left shoulder, come back, and then do the same on the right. Keep looking ahead, " +
-                                        "like the head in the picture. It moves like in a mirror.");
-                SetText("MountingHint", slow ? "Tilt your head a bit further, and then hold it straight again." : TiltsLeft(run.LeftTiltsLeft, run.RightTiltsLeft));
-                double left = Bump(t%4.8/1.8), right = Bump((t%4.8 - 2.4)/1.8);
-                head.SetAttitude(Rot.FromVector(new Vec(0, 25*Rot.Degree*(right - left), 0)));
-            }
+            if (!looked || run.NodsLeft != nods) progressTime = DateTime.Now;
+            SetText("MountingTitle", "Nod three times");
+            SetText("MountingText", "Look down at your chest and then straight ahead again. Move your head straight down and up, like in the picture.");
+            SetText("MountingHint", run.NodsLeft == 1 ? "Once more" : run.NodsLeft + " more times");
+            if (DateTime.Now - progressTime > TimeSpan.FromSeconds(8)) SetText("MountingHint", "Look further down, until you see your chest, and then straight ahead again.");
             ShowProgress("MountingProgress", run.Progress);
+            double t = (DateTime.Now.Ticks/1e7)%2.4;
+            double pitch = t < 1.8 ? -30*0.5*(1 - Math.Cos(2*Math.PI*t/1.8)) : 0;
+            head.SetAttitude(Rot.FromVector(new Vec(pitch*Rot.Degree, 0, 0)));
             return;
         }
         if (!finished) {
@@ -476,8 +456,7 @@ class MainWindow {
             head.ShowMirror();
             if (run.Failed) {
                 SetText("MountingTitle", "That didn't work");
-                SetText("MountingText", "Your movements don't fit together, so the program can't tell where forward is. Nothing was changed. Try again, " +
-                                        "nod straight down and tilt your head straight to the side.");
+                SetText("MountingText", "Your nods went in different directions, so the program can't tell where forward is. Nothing was changed. Try again and look straight down each time.");
                 head.SetAttitude(Rot.None);
                 ShowMountingButtons(null, true, "Cancel");
                 return;
@@ -488,15 +467,6 @@ class MainWindow {
             ShowMountingButtons("Save", true, "Cancel");
         }
         if (!run.Failed && last != null) head.SetAttitude(run.HeadAttitude(last));
-    }
-
-    /// <summary>How far the demonstration has gone: from 0 to 1 and back while the time goes from 0 to 1.</summary>
-    static double Bump(double time) { return time > 0 && time < 1 ? 0.5*(1 - Math.Cos(2*Math.PI*time)) : 0; }
-
-    static string TiltsLeft(int left, int right) {
-        string l = (left == 1 ? "once" : "twice") + " to the left", r = (right == 1 ? "once" : "twice") + " to the right";
-        string text = left > 0 && right > 0 ? l + " and " + r : left > 0 ? l : r;
-        return char.ToUpper(text[0]) + text.Substring(1);
     }
 
     void SaveMounting() {

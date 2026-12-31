@@ -64,7 +64,7 @@ class AccelerometerFit {
     }
 
     // the matrix is symmetric and positive definite, so it works without exchanging rows
-    public static double[] Solve(double[,] a) {
+    static double[] Solve(double[,] a) {
         int n = a.GetLength(0);
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
