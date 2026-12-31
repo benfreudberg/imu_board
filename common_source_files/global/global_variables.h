@@ -8,13 +8,11 @@
 #include "attitude.h"
 #include "hal_ICM20602.h"
 #include "hal_MMC5983MA.h"
-#include "FM25L16B.h"
 #include <stdbool.h>
 
 extern float dt;
 extern ICM20602 ICM0;
 extern MMC5983MA MMC0;
-extern FM25L16B_t FM25;
 extern volatile uint8_t send_data_imu;
 extern volatile uint8_t send_data_mag;
 extern Attitude_t att0;

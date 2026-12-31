@@ -8,7 +8,8 @@
 #include "global_variables.h"
 #include "calibration.h"
 #include "math_functions.h"
-#include "memory_storage_map.h"
+#include "flash_store.h"
+#include "old_settings.h"
 #include <string.h>
 
 // The sensor's datasheet allows an offset of 0.04 g plus 0.001 g/deg C, and 1% of scale error plus 1.5% over temperature.
@@ -17,11 +18,17 @@
 #define ACC_MAX_SCALE_ERROR 0.03
 #define GYRO_MAX_OFFSET     0.1 // rad/s, 5.7 deg/s
 
+// numbers of the entries in the flash memory. Don't use a number again for something else
+#define STORE_SENSORS       1
+#define STORE_MOUNTING      2
+
 // Used when there's nothing (valid) in memory. The board lies flat with its top up and its buttons (face 3) forward.
 static const CAL_Data_t CAL_DEFAULTS = {
-    .acc0beta  = {0, 0, 0, ACC_SCALE, ACC_SCALE, ACC_SCALE},
-    .gyro0beta = {0, 0, 0},
-    .mounting  = {0.70710678, 0, 0, -0.70710678},
+    .sensors = {
+        .acc0beta  = {0, 0, 0, ACC_SCALE, ACC_SCALE, ACC_SCALE},
+        .gyro0beta = {0, 0, 0},
+    },
+    .mounting = {0.70710678, 0, 0, -0.70710678},
 };
 
 static CAL_Data_t cal_data;
@@ -58,26 +65,33 @@ static bool mounting_valid(const float q[4]) {
 }
 
 static void use_settings(void) {
-  memcpy(ICM0.accbeta, cal_data.acc0beta, sizeof(cal_data.acc0beta));
-  memcpy(ICM0.gyrobeta, cal_data.gyro0beta, sizeof(cal_data.gyro0beta));
+  memcpy(ICM0.accbeta, cal_data.sensors.acc0beta, sizeof(cal_data.sensors.acc0beta));
+  memcpy(ICM0.gyrobeta, cal_data.sensors.gyro0beta, sizeof(cal_data.sensors.gyro0beta));
   memcpy(q0_base_rot, cal_data.mounting, sizeof(cal_data.mounting));
   vectNormalize(q0_base_rot, 4);
 }
 
 void CAL_Load(void) {
-  uint32_t data_version_code;
-  MEM_ReadDataVersionCode(&data_version_code);
-  if (data_version_code != DATA_VERSION_CODE) {
-    CAL_Reset();
-    data_version_code = DATA_VERSION_CODE;
-    MEM_WriteDataVersionCode(&data_version_code);
-    return;
+  bool copy_b = false;
+  if (!STORE_Read(STORE_MOUNTING, cal_data.mounting, sizeof(cal_data.mounting))) {
+    memcpy(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting));
   }
-  MEM_ReadCalData(&cal_data);
+  if (!STORE_Read(STORE_SENSORS, &cal_data.sensors, sizeof(cal_data.sensors))) {
+    cal_data.sensors = CAL_DEFAULTS.sensors;
+    copy_b = OLD_ReadSettings(&cal_data);
+  }
+
   // older firmware could save a failed calibration, and had something else in the place of the mounting
-  if (!acc_valid(cal_data.acc0beta))      memcpy(cal_data.acc0beta,  CAL_DEFAULTS.acc0beta,  sizeof(cal_data.acc0beta));
-  if (!gyro_valid(cal_data.gyro0beta))    memcpy(cal_data.gyro0beta, CAL_DEFAULTS.gyro0beta, sizeof(cal_data.gyro0beta));
-  if (!mounting_valid(cal_data.mounting)) memcpy(cal_data.mounting,  CAL_DEFAULTS.mounting,  sizeof(cal_data.mounting));
+  CAL_Sensors_t *sensors = &cal_data.sensors;
+  if (!acc_valid(sensors->acc0beta))   memcpy(sensors->acc0beta,  CAL_DEFAULTS.sensors.acc0beta,  sizeof(sensors->acc0beta));
+  if (!gyro_valid(sensors->gyro0beta)) memcpy(sensors->gyro0beta, CAL_DEFAULTS.sensors.gyro0beta, sizeof(sensors->gyro0beta));
+  if (!mounting_valid(cal_data.mounting)) memcpy(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting));
+
+  if (copy_b) {
+    // the sensors come last: if this is interrupted, everything is copied again the next time
+    STORE_Write(STORE_MOUNTING, cal_data.mounting, sizeof(cal_data.mounting));
+    STORE_Write(STORE_SENSORS, &cal_data.sensors, sizeof(cal_data.sensors));
+  }
   use_settings();
 }
 
@@ -86,24 +100,23 @@ const CAL_Data_t *CAL_GetData(void) {
 }
 
 bool CAL_IsCalibrated(void) {
-  return memcmp(cal_data.acc0beta, CAL_DEFAULTS.acc0beta, sizeof(cal_data.acc0beta)) != 0;
+  return memcmp(cal_data.sensors.acc0beta, CAL_DEFAULTS.sensors.acc0beta, sizeof(cal_data.sensors.acc0beta)) != 0;
 }
 
 bool CAL_IsMountingSet(void) {
   return memcmp(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting)) != 0;
 }
 
-bool CAL_SetCalibration(const float acc[6], const float gyro[3]) {
-  if (!acc_valid(acc) || !gyro_valid(gyro)) return false;
-  memcpy(cal_data.acc0beta, acc, sizeof(cal_data.acc0beta));
-  memcpy(cal_data.gyro0beta, gyro, sizeof(cal_data.gyro0beta));
-  MEM_WriteCalData(&cal_data);
-  memcpy(ICM0.accbeta, acc, sizeof(cal_data.acc0beta));
-  memcpy(ICM0.gyrobeta, gyro, sizeof(cal_data.gyro0beta));
+CAL_Result_t CAL_SetCalibration(const CAL_Sensors_t *sensors) {
+  if (!acc_valid(sensors->acc0beta) || !gyro_valid(sensors->gyro0beta)) return CAL_INVALID;
+  if (!STORE_Write(STORE_SENSORS, sensors, sizeof(*sensors))) return CAL_NOT_SAVED;
+  cal_data.sensors = *sensors;
+  memcpy(ICM0.accbeta, sensors->acc0beta, sizeof(sensors->acc0beta));
+  memcpy(ICM0.gyrobeta, sensors->gyro0beta, sizeof(sensors->gyro0beta));
   // the filter's own offset comes on top of the calibration, so it starts from 0 again
   const float zero[3] = {0};
   ATT_SetGyroOffset(&att0, zero, 0.05/180*PI);
-  return true;
+  return CAL_OK;
 }
 
 static void set_yaw_zero(float yaw) {
@@ -116,19 +129,21 @@ static void set_yaw_zero(float yaw) {
 }
 
 // yaw: direction in the filter's world axes that is straight ahead
-bool CAL_SetMounting(const float q[4], float yaw) {
-  if (!mounting_valid(q) || !in_range(yaw, -10, 10)) return false;
+CAL_Result_t CAL_SetMounting(const float q[4], float yaw) {
+  if (!mounting_valid(q) || !in_range(yaw, -10, 10)) return CAL_INVALID;
+  if (!STORE_Write(STORE_MOUNTING, q, sizeof(cal_data.mounting))) return CAL_NOT_SAVED;
   memcpy(cal_data.mounting, q, sizeof(cal_data.mounting));
-  MEM_WriteCalData(&cal_data);
   use_settings();
   set_yaw_zero(yaw);
-  return true;
+  return CAL_OK;
 }
 
-void CAL_Reset(void) {
+CAL_Result_t CAL_Reset(void) {
+  if (!STORE_Write(STORE_SENSORS, &CAL_DEFAULTS.sensors, sizeof(CAL_DEFAULTS.sensors)) ||
+      !STORE_Write(STORE_MOUNTING, CAL_DEFAULTS.mounting, sizeof(CAL_DEFAULTS.mounting))) return CAL_NOT_SAVED;
   cal_data = CAL_DEFAULTS;
-  MEM_WriteCalData(&cal_data);
   use_settings();
+  return CAL_OK;
 }
 
 // The way the head looks now becomes straight ahead: yaw, pitch and roll are 0. For pitch and roll this corrects the

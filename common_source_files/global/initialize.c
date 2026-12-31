@@ -10,14 +10,9 @@
 #include "spi.h"
 #include "tim.h"
 #include "calibration.h"
-#include "FM25L16B.h"
 #include "leds.h"
 
 void Init(void) {
-  FM25.SPI_Bus = &hspi1;
-  FM25.cs_port = CS_FRAM0_GPIO_Port;
-  FM25.cs_pin  = CS_FRAM0_Pin;
-
   // calibration and mounting from memory
   CAL_Load();
 
@@ -32,7 +27,7 @@ void Init(void) {
   HAL_GPIO_WritePin(ICM0.CS_Port, ICM0.CS_Pin, GPIO_PIN_SET);
 
   HAL_Delay(100);
-  while (ICM20602_Init(&ICM0, CAL_GetData()->acc0beta, CAL_GetData()->gyro0beta) != HAL_OK);
+  while (ICM20602_Init(&ICM0, CAL_GetData()->sensors.acc0beta, CAL_GetData()->sensors.gyro0beta) != HAL_OK);
 
 
   //mmc initialization

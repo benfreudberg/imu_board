@@ -39,6 +39,8 @@ There are two STM32CubeIDE projects:
 * `bootloader` is what makes updates with the setup program possible. It is in the first 16 kB of the flash memory and never changes during an update. Building it (`Release`) updates [bootloader.bin](./../bootloader/bootloader.bin).
 * `headtracker_firmware` is the firmware itself. It starts at `0x08004000` and includes `bootloader.bin`, so you only have to build this one if you didn't change the bootloader. The result works with the setup program, STM32CubeProgrammer and the debugger.
 
+The last 4 kB of the flash memory, from `0x0801F000`, are for the calibration and the mounting ([flash_store.c](./../common_source_files/memory_storage/flash_store.c)). An update doesn't change them, but `Full chip erase` in STM32CubeProgrammer deletes them.
+
 Change the version number in [app_info.c](./../headtracker_firmware/Core/Src/app_info.c) for each release.
 
 The `mag_data_logging` project doesn't have a bootloader and overwrites it. After using it, you have to flash the normal binary with STM32CubeProgrammer again.

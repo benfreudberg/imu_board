@@ -13,7 +13,7 @@ All setup reports have 64 bytes and no report ID. Numbers are little endian. The
 
 ## Commands
 
-The PC sends the number of the command, any number to recognize the reply, and up to 62 bytes of data. The device answers each command with one reply: `2`, the command, the same number, the result (0 is OK) and up to 60 bytes of data. Wait for the reply before sending the next command.
+The PC sends the number of the command, any number to recognize the reply, and up to 62 bytes of data. The device answers each command with one reply: `2`, the command, the same number, the result (0: OK, 1: unknown command, 2: wrong data, 3: it didn't work, for example because the settings couldn't be saved) and up to 60 bytes of data. Wait for the reply before sending the next command.
 
 | Command | Data | What it does |
 | ------- | ---- | ------------ |

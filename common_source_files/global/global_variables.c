@@ -10,7 +10,6 @@
 float dt = 0.001;
 ICM20602 ICM0;
 MMC5983MA MMC0;
-FM25L16B_t FM25;
 volatile uint8_t send_data_imu = 0;
 volatile uint8_t send_data_mag = 0;
 Attitude_t att0;

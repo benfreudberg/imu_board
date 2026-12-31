@@ -18,7 +18,7 @@
 // memory layout, the same as in the linker scripts
 #define FLASH_BOOTLOADER_START  0x08000000U
 #define FLASH_APP_START         0x08004000U
-#define FLASH_SETTINGS_START    0x0801F000U // not used yet, reserved for the settings that are in the FRAM now
+#define FLASH_SETTINGS_START    0x0801F000U // flash_store.c, an update doesn't change it
 #define FLASH_APP_MAX_SIZE      (FLASH_SETTINGS_START - FLASH_APP_START)
 
 // tells the bootloader and the setup program that this is firmware for this device
