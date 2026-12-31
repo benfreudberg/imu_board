@@ -17,18 +17,14 @@ namespace TrackerSetup {
 
 /// <summary>Everything the user sees. The layout is in Window.xaml.</summary>
 class MainWindow {
-    static readonly string[] SideNames = { "Flat", "Cable down", "Cable left", "Cable right", "Cable up", "Upside down" };
-    static readonly string[] SideTitles = {
-        "Lay it flat on the table", "Turn the cable down", "Turn the cable to the left", "Turn the cable to the right",
-        "Hold it upright", "Turn it upside down"
-    };
+    static readonly string[] SideNames = { "Face up", "Cable down", "Cable left", "Cable right", "Cable up", "Face down" };
     static readonly string[] SideTexts = {
-        "The components point up and the cable points away from you.",
-        "The components still face you. Turn the tracker like a steering wheel until the cable points down.",
-        "The components still face you. Turn the tracker like a steering wheel until the cable points to the left.",
-        "The components still face you. Turn the tracker like a steering wheel until the cable points to the right.",
-        "The components face you and the cable points up.",
-        "The components point down to the floor. You can hold it against the bottom of the table."
+        "Lay the tracker on the table with its components up.",
+        "Turn it like a steering wheel until the cable points down. The components still face you.",
+        "Turn it like a steering wheel until the cable points to the left. The components still face you.",
+        "Turn it like a steering wheel until the cable points to the right. The components still face you.",
+        "Hold it upright in front of you. The components face you and the cable points up.",
+        "Turn it over, so that its components point down."
     };
     static readonly string[] SideDescriptions = {
         "the components", "the end opposite the cable", "side 3 (buttons)", "side 4 (opposite the buttons)", "the cable", "the bottom"
@@ -54,6 +50,7 @@ class MainWindow {
     MountingRun mounting;
     bool saving, updating;
     int sidesDone;
+    double? calibrationYaw;
     double progressBefore;
     DateTime progressTime; // since when nothing has happened
     DateTime centered;
@@ -131,7 +128,7 @@ class MainWindow {
         calibration = null;
         mounting = null;
         shownState = (TrackerState)(-1); // show everything again
-        head.Scene.LookFrom(-18, 22, 760);
+        head.ShowMirror();
         head.SetAttitude(Rot.None);
         head.SetMounting(tracker.State == TrackerState.Ready ? tracker.Settings.Mounting : null);
         if (page == Page.Calibration) OpenCalibration();
@@ -277,7 +274,7 @@ class MainWindow {
 
     void AddSideMarks() {
         WrapPanel panel = new WrapPanel();
-        foreach (int side in new[] { 1, 5, 3, 2, 4, 6 }) {
+        foreach (int side in CalibrationRun.Order) {
             sideMarks[side] = new Border {
                 CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(0, 0, 6, 8),
                 BorderThickness = new Thickness(1), Child = new TextBlock { FontSize = 13 }
@@ -290,14 +287,14 @@ class MainWindow {
     void OpenCalibration() {
         saving = false;
         SetText("CalibrationTitle", "Calibrate the sensors");
-        SetText("CalibrationText", "You will turn the tracker so that each of its six sides points up once. The solid picture shows how you hold it now, " +
-                                   "the blue one shows how you should hold it. It only has to be roughly right.\n\n" +
-                                   "Lay it on the table now, with its cable pointing away from you, and click Start.");
+        SetText("CalibrationText", "You will hold the tracker in six positions. The solid picture shows how you hold it now, the blue one shows how you " +
+                                   "should hold it. It only has to be roughly right.\n\n" +
+                                   "Lay it on the table with its components up and click Start.");
         SetText("CalibrationHint", "");
         ShowCalibrationButtons("Start", "Cancel");
         SetVisible("CalibrationProgress", false);
         SetVisible("CalibrationSides", false);
-        board.ShowGhost(false);
+        calibrationYaw = null;
     }
 
     void ShowCalibrationButtons(string start, string back) {
@@ -307,54 +304,53 @@ class MainWindow {
     }
 
     void StartCalibration() {
-        if (last == null) return;
-        calibration = new CalibrationRun();
+        if (last == null || calibrationYaw == null) return;
+        calibration = new CalibrationRun(calibrationYaw.Value, last);
         sidesDone = 0;
         progressTime = DateTime.Now;
-        board.SetFront(last.Board);
-        board.ShowGhost(true);
         ShowCalibrationButtons(null, "Cancel");
         SetVisible("CalibrationProgress", true);
         SetVisible("CalibrationSides", true);
     }
 
     void UpdateCalibration(List<Status> reports) {
-        if (last == null) return;
+        if (reports.Count == 0) return;
         CalibrationRun run = calibration;
-        if (run == null || saving) {
-            if (run == null) board.SetFront(last.Board);
-            board.Update(last.Board, 1, false);
+        if (run == null) {
+            if (calibrationYaw == null) calibrationYaw = CalibrationRun.GuessYaw(last, tracker.Settings);
+            board.Show(Rot.AroundZ(calibrationYaw.Value)*last.Board);
             return;
         }
         foreach (Status s in reports) run.Add(s);
+        if (saving) {
+            board.Show(run.Attitude);
+            return;
+        }
 
         if (run.DoneCount != sidesDone) {
             sidesDone = run.DoneCount;
             progressTime = DateTime.Now;
             SystemSounds.Asterisk.Play(); // the user looks at the tracker, not at the screen
-            if (sidesDone == 1 && run.CurrentSide == 1) board.SetFront(last.Board);
         }
         if (run.Finished) {
             FinishCalibration(run);
             return;
         }
 
-        // any order is fine, but the picture only follows when the user really holds another side up
-        bool wanted = run.CurrentSide != 0 && !run.IsDone(run.CurrentSide);
-        int goal = wanted && run.Progress > 0.3 ? run.CurrentSide : run.Target;
-        bool holding = wanted && goal == run.CurrentSide;
-        board.Update(last.Board, goal, holding);
-
-        SetText("CalibrationTitle", SideTitles[goal - 1]);
-        SetText("CalibrationText", SideTexts[goal - 1] + (run.RestDone ? "" : " Hold it against the table so that it is perfectly still."));
+        int target = run.Target;
+        board.Show(run.Attitude, run.Goal, target, run.Reached);
+        SetText("CalibrationTitle", SideNames[target - 1]);
+        SetText("CalibrationText", SideTexts[target - 1] + (run.RestDone ? "" : " Hold it against the table so that it is perfectly still."));
         ShowProgress("CalibrationProgress", run.Progress);
         bool slow = DateTime.Now - progressTime > TimeSpan.FromSeconds(10);
         SetText("CalibrationHint",
-            !run.RestDone ? (slow ? "It still moves a bit. Press it firmly against the table, or let go of it." : "") :
-            holding ? (slow ? "It moves too much. Hold it against something, for example the edge of the table." : "Hold it still\u2026") :
-            run.CurrentSide != 0 && run.IsDone(run.CurrentSide) ? "Got it. Now turn it to the blue position." : "Turn it to the blue position.");
-        foreach (int side in new[] { 1, 2, 3, 4, 5, 6 }) {
-            bool done = run.IsDone(side), now = side == goal;
+            run.TurnedAway ? "Turn the components towards you, like in the blue picture." :
+            !run.Reached ? "Turn it to the blue position." :
+            !slow ? "Hold it still\u2026" :
+            !run.RestDone ? "It still moves a bit. Press it firmly against the table, or let go of it."
+                          : "It moves too much. Hold it against something, for example the edge of the table.");
+        foreach (int side in CalibrationRun.Order) {
+            bool done = run.IsDone(side), now = side == target;
             sideMarks[side].Background = done ? Green : Brushes.White;
             sideMarks[side].BorderBrush = done ? Green : now ? Blue : Gray;
             TextBlock text = (TextBlock)sideMarks[side].Child;
@@ -368,14 +364,15 @@ class MainWindow {
         SetVisible("CalibrationProgress", false);
         SetVisible("CalibrationSides", false);
         SetText("CalibrationHint", "");
-        board.ShowGhost(false);
+        board.Show(run.Attitude);
         if (run.Failed) {
             SetText("CalibrationTitle", "That didn't work");
             SetText("CalibrationText", "The measurements don't fit together, probably because the tracker moved. Nothing was changed. " +
-                                       "Lay it on the table again, with its cable pointing away from you, and click Try again.");
+                                       "Lay the tracker on the table again and click Try again.");
             ShowCalibrationButtons("Try again", "Close");
             saving = false;
             calibration = null;
+            calibrationYaw = run.Yaw;
             return;
         }
         SetText("CalibrationTitle", "Saving\u2026");
@@ -399,7 +396,7 @@ class MainWindow {
     void BeginMounting() {
         mounting = null;
         saving = false;
-        head.Scene.LookFrom(118, 10, 760);
+        head.ShowSide();
         head.SetMounting(null);
         head.SetAttitude(Rot.None);
         SetText("MountingTitle", "Set up the mounting");
@@ -456,7 +453,7 @@ class MainWindow {
         if (!finished) {
             SetVisible("MountingProgress", false);
             SetText("MountingHint", "");
-            head.Scene.LookFrom(-18, 22, 760);
+            head.ShowMirror();
             if (run.Failed) {
                 SetText("MountingTitle", "That didn't work");
                 SetText("MountingText", "Your nods went in different directions, so the program can't tell where forward is. Nothing was changed. Try again and look straight down each time.");
@@ -465,7 +462,7 @@ class MainWindow {
                 return;
             }
             SetText("MountingTitle", "Check the result");
-            SetText("MountingText", "Turn and tilt your head. The head in the picture should move like yours, seen from behind, and the tracker should sit on it like the real one.");
+            SetText("MountingText", "Turn and tilt your head. The head in the picture should move like yours in a mirror, and the tracker should sit on it like the real one.");
             head.SetMounting(run.Mounting);
             ShowMountingButtons("Save", true, "Cancel");
         }

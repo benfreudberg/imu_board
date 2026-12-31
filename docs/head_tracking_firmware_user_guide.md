@@ -28,7 +28,7 @@ Please install this first.
 
 <img src="./imgs/setup_home.png" alt="setup program" width="700"/>
 
-* The picture shows your head as the device sees it, from behind.
+* The picture shows your head as the device sees it, like in a mirror.
 * `Center` makes the direction you're looking in the new straight ahead. It also corrects the tilt if the device sits a little crooked today. The device remembers it until you unplug it.
 * You don't need the center function of OpenTrack. If you've used it anyway, its center comes on top of the one on the device, so center in the setup program first and then in OpenTrack.
 * `Update` installs [new firmware](./flashing.md).

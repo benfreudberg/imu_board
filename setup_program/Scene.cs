@@ -9,10 +9,11 @@ namespace TrackerSetup {
 static class Shape {
     public static readonly Color Accent = Color.FromRgb(0x25, 0x63, 0xEB), Good = Color.FromRgb(0x16, 0xA3, 0x4A);
 
-    static Material Paint(Color color) {
+    static GeometryModel3D Solid(MeshGeometry3D mesh, Color color) {
         DiffuseMaterial paint = new DiffuseMaterial(new SolidColorBrush(color));
         paint.Freeze();
-        return paint;
+        // both sides, because the front and the back are exchanged in a mirror
+        return new GeometryModel3D(mesh, paint) { BackMaterial = paint };
     }
 
     static void Quad(MeshGeometry3D mesh, Point3D a, Point3D b, Point3D c, Point3D d) {
@@ -33,7 +34,7 @@ static class Shape {
         Quad(mesh, p[2], p[6], p[7], p[3]);
         Quad(mesh, p[0], p[4], p[6], p[2]);
         Quad(mesh, p[1], p[3], p[7], p[5]);
-        return new GeometryModel3D(mesh, Paint(color));
+        return Solid(mesh, color);
     }
 
     /// <summary>A surface of circles around the y axis. Each entry of the profile is the position on the axis and the radius.</summary>
@@ -53,7 +54,9 @@ static class Shape {
                 foreach (int n in new[] { a, a + 1, b + 1, a, b + 1, b }) mesh.TriangleIndices.Add(n);
             }
         }
-        return new GeometryModel3D(mesh, Paint(color)) { Transform = transform };
+        GeometryModel3D model = Solid(mesh, color);
+        model.Transform = transform;
+        return model;
     }
 
     public static GeometryModel3D Ball(double x, double y, double z, double sizeX, double sizeY, double sizeZ, Color color) {
@@ -93,7 +96,7 @@ static class Shape {
             Quad(mesh, at(k, 0, -w), at(k, thickness, -w), at(k + 1, thickness, -w), at(k + 1, 0, -w));
             Quad(mesh, at(k, 0, w), at(k + 1, 0, w), at(k + 1, thickness, w), at(k, thickness, w));
         }
-        return new GeometryModel3D(mesh, Paint(color));
+        return Solid(mesh, color);
     }
 
     public static MatrixTransform3D Transform(Rot r) {
@@ -132,14 +135,18 @@ static class Shape {
         g.Children.Add(Rod(-0.8, -43, 2.1, 1.8, 16, color));
     }
 
+    /// <summary>The same tracker in one color.</summary>
     public static Model3DGroup Ghost(Color color) {
-        Color c = Color.FromArgb(0x70, color.R, color.G, color.B);
         Model3DGroup g = new Model3DGroup();
-        g.Children.Add(Box(0, 0, 0, 26, 44, 2.4, c));
-        g.Children.Add(Box(-0.8, -19.5, 2.4, 8, 6.2, 3.4, c));
-        g.Children.Add(Box(4.3, 2, 1.8, 7.6, 7.6, 2, c));
-        foreach (double y in new[] { -18.0, -8.6, -1.4 }) g.Children.Add(Box(-9.8, y, 2.7, 4, 6.5, 3.6, c));
-        AddCable(g, c);
+        g.Children.Add(Box(0, 0, 0, 25, 43, 1.6, color));
+        g.Children.Add(Box(-0.8, -19.5, 2.1, 7.5, 5.6, 2.7, color));
+        g.Children.Add(Box(4.3, 2, 1.5, 7, 7, 1.4, color));
+        g.Children.Add(Box(-8, 8, 1.6, 4, 5, 1.6, color));
+        g.Children.Add(Box(-1, -9, 1.6, 6.5, 3.5, 1.7, color));
+        foreach (double y in new[] { -18.0, -8.6, -1.4 }) g.Children.Add(Box(-9.8, y, 2.2, 3.5, 6, 2.8, color));
+        AddCable(g, color);
+        g.Children.Add(Box(0, 4, -0.85, 14, 3, 0.1, Colors.White));
+        g.Children.Add(Box(0, -2, -0.85, 18, 1.5, 0.1, Colors.White));
         return g;
     }
 
@@ -171,21 +178,35 @@ static class Shape {
     }
 }
 
-/// <summary>A picture of the tracker or of a head, with the camera in front of it (-y).</summary>
+/// <summary>A picture of the tracker or of a head, seen from -y.</summary>
 class Scene {
-    readonly Viewport3D viewport = new Viewport3D { ClipToBounds = true };
-    readonly ModelVisual3D things = new ModelVisual3D();
-    readonly PerspectiveCamera camera = new PerspectiveCamera { UpDirection = new Vector3D(0, 0, 1), FieldOfView = 32 };
+    const double Angle = 32; // degrees, what is inside of it is always visible
+
+    readonly PerspectiveCamera camera = new PerspectiveCamera { UpDirection = new Vector3D(0, 0, 1), FieldOfView = Angle };
+    readonly ModelVisual3D thing = new ModelVisual3D(), ghost = new ModelVisual3D();
 
     public Scene(Decorator place) {
+        Grid layers = new Grid { ClipToBounds = true };
+        // the ghost is always completely visible, even if it is at the same place as the real thing
+        layers.Children.Add(Layer(thing, 1));
+        layers.Children.Add(Layer(ghost, 0.5));
+        place.Child = layers;
+        // the angle of the camera is the horizontal one, without this the top and the bottom are cut off in a wide window
+        layers.SizeChanged += (sender, e) => {
+            double wide = Math.Max(1, e.NewSize.Width/Math.Max(1, e.NewSize.Height));
+            camera.FieldOfView = 2*Math.Atan(wide*Math.Tan(Angle/2*Rot.Degree))/Rot.Degree;
+        };
+    }
+
+    Viewport3D Layer(ModelVisual3D content, double opacity) {
         Model3DGroup lights = new Model3DGroup();
         lights.Children.Add(new AmbientLight(Color.FromRgb(0x80, 0x80, 0x80)));
         lights.Children.Add(new DirectionalLight(Color.FromRgb(0x88, 0x88, 0x88), new Vector3D(0.4, 0.7, -1)));
         lights.Children.Add(new DirectionalLight(Color.FromRgb(0x30, 0x30, 0x30), new Vector3D(-1, 0.6, -0.2)));
+        Viewport3D viewport = new Viewport3D { Camera = camera, Opacity = opacity };
         viewport.Children.Add(new ModelVisual3D { Content = lights });
-        viewport.Children.Add(things);
-        viewport.Camera = camera;
-        place.Child = viewport;
+        viewport.Children.Add(content);
+        return viewport;
     }
 
     /// <param name="azimuth">degrees, 0 is from -y and 90 from +x</param>
@@ -197,26 +218,37 @@ class Scene {
         camera.LookDirection = -v;
     }
 
-    /// <summary>Transparent things have to be the last ones.</summary>
-    public void Show(params Model3DGroup[] models) {
-        things.Children.Clear();
-        foreach (Model3DGroup m in models) things.Children.Add(new ModelVisual3D { Content = m });
+    public void Show(Model3DGroup model, Model3DGroup ghostModel = null) {
+        if (thing.Content != model) thing.Content = model;
+        if (ghost.Content != ghostModel) ghost.Content = ghostModel;
     }
 }
 
 /// <summary>A head that moves like the user's, with the tracker on it.</summary>
 class HeadScene {
     readonly Scene scene;
-    readonly Model3DGroup head = Shape.Head(), all = new Model3DGroup();
+    readonly Model3DGroup head = Shape.Head(), all = new Model3DGroup(), scenery = new Model3DGroup();
     readonly Model3DGroup board = Shape.Board();
 
     public HeadScene(Decorator place) {
         scene = new Scene(place);
         all.Children.Add(head);
-        scene.Show(all, Shape.Neck());
+        scenery.Children.Add(all);
+        scenery.Children.Add(Shape.Neck());
+        scene.Show(scenery);
     }
 
-    public Scene Scene { get { return scene; } }
+    /// <summary>The user's own head as in a mirror, the same as in OpenTrack.</summary>
+    public void ShowMirror() {
+        scenery.Transform = new ScaleTransform3D(1, -1, 1);
+        scene.LookFrom(0, 8, 760);
+    }
+
+    /// <summary>Somebody else's head from the side.</summary>
+    public void ShowSide() {
+        scenery.Transform = Transform3D.Identity;
+        scene.LookFrom(118, 10, 760);
+    }
 
     /// <param name="mounting">null: no tracker on the head</param>
     public void SetMounting(Rot mounting) {
@@ -237,64 +269,40 @@ class HeadScene {
     }
 }
 
-/// <summary>The tracker as it is held now, and how it should be held.</summary>
+/// <summary>The tracker as it is held now, and how it should be held. Axes: x right, y away from the user, z up.</summary>
 class BoardScene {
-    // How each side looks when it is up: the cable points away from the user while the tracker lies on the table. After
-    // that the components face the user, and it is turned like a steering wheel. Axes: x right, y away, z up.
-    static readonly Vec Right = new Vec(1, 0, 0), Away = new Vec(0, 1, 0), Up = new Vec(0, 0, 1);
-
     readonly Scene scene;
     readonly Model3DGroup board = Shape.Board(), ghost = Shape.Ghost(Shape.Accent), goodGhost = Shape.Ghost(Shape.Good);
-    Rot shown = Goal(1);
-    double yaw, goalYaw;
-    bool good, ghostVisible = true;
+    Rot goal, shown;
+    int step;
 
     public BoardScene(Decorator place) {
         scene = new Scene(place);
         scene.LookFrom(0, 28, 190);
-        scene.Show(board, ghost);
     }
 
-    public static Rot Goal(int side) {
-        switch (side) {
-            case 1: return Pose(-1*Away, Up);
-            case 5: return Pose(-1*Up, -1*Away);
-            case 3: return Pose(Right, -1*Away);
-            case 2: return Pose(Up, -1*Away);
-            case 4: return Pose(-1*Right, -1*Away);
-            default: return Pose(-1*Away, -1*Up);
-        }
-    }
-
-    // y: where the end opposite the cable points, z: where the components point
-    static Rot Pose(Vec y, Vec z) { return Rot.Columns(y.Cross(z), y, z); }
-
-    /// <summary>From now on, the way the tracker lies counts as pointing its cable away from the user.</summary>
-    public void SetFront(Rot boardAttitude) {
-        double certainty;
-        double angle = boardAttitude.TurnToward(Goal(1), out certainty);
-        if (certainty > 0.5) yaw = angle;
-        goalYaw = 0;
-    }
-
-    public void Update(Rot boardAttitude, int goalSide, bool isGood) {
-        Rot attitude = Rot.AroundZ(yaw)*boardAttitude;
+    public void Show(Rot attitude) {
         board.Transform = Place(attitude);
+        step = 0;
+        scene.Show(board);
+    }
 
-        // the direction doesn't matter, so the goal turns with the tracker once it's almost there
-        Rot goal = Goal(goalSide);
-        double certainty, turn = goal.TurnToward(attitude, out certainty);
-        if ((goal*Sides.Direction(goalSide)).Dot(attitude*Sides.Direction(goalSide)) < 0.6 || certainty < 1) turn = 0;
-        double difference = Math.IEEERemainder(turn - goalYaw, 2*Math.PI);
-        goalYaw += 0.15*difference;
-        shown = shown.Toward(goal, 0.12);
-        Transform3D t = Place(Rot.AroundZ(goalYaw)*shown);
-        ghost.Transform = t;
-        goodGhost.Transform = t;
-        if (good != isGood) {
-            good = isGood;
-            ShowGhost(ghostVisible);
+    /// <param name="newStep">changes when it's time for the next position, not 0</param>
+    /// <param name="reached">the tracker itself becomes green then</param>
+    public void Show(Rot attitude, Rot newGoal, int newStep, bool reached) {
+        board.Transform = goodGhost.Transform = Place(attitude);
+        if (step != newStep) {
+            // the ghost moves to its new place once, that shows how to turn the tracker
+            step = newStep;
+            shown = attitude;
+        } else {
+            Rot change = newGoal*goal.Inverse;
+            if (change.ToVector().Length < 0.5) shown = change*shown;
         }
+        goal = newGoal;
+        shown = shown.Toward(goal, 0.08);
+        ghost.Transform = Place(shown);
+        scene.Show(board, reached ? goodGhost : ghost);
     }
 
     // it turns around the middle of the board and its cable
@@ -303,12 +311,6 @@ class BoardScene {
         t.Children.Add(new TranslateTransform3D(0, 9, 0));
         t.Children.Add(Shape.Transform(attitude));
         return t;
-    }
-
-    public void ShowGhost(bool visible) {
-        ghostVisible = visible;
-        if (visible) scene.Show(board, good ? goodGhost : ghost);
-        else scene.Show(board);
     }
 }
 

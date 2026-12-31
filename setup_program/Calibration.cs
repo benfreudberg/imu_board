@@ -140,46 +140,105 @@ class StillWindow {
 }
 
 /// <summary>The calibration: gyroscope while the tracker lies still, accelerometer with each side up once.</summary>
+/// Which way the tracker faces doesn't matter for the result. But it would be confusing if the picture didn't match the
+/// real tracker, so the last positions have to be held like in the picture, with the components towards the user.
 class CalibrationRun {
-    // the order that is shown to the user, any other order works too
-    static readonly int[] Order = { 1, 5, 3, 2, 4, 6 };
-    const double MaxTilt = 30*Rot.Degree;
+    /// <summary>The sides in the order in which they have to point up.</summary>
+    public static readonly int[] Order = { 1, 6, 5, 3, 2, 4 };
+    const int FirstUpright = 5;
+    const double MaxTilt = 30*Rot.Degree, MaxTurn = 50*Rot.Degree;
 
     readonly Dictionary<int, Vec> readings = new Dictionary<int, Vec>();
-    // Trembling hands don't matter because it averages out, but the tracker must not be on its way to another position.
     readonly StillWindow rest = new StillWindow(1.5, 0.02, 0.4), hold = new StillWindow(1.5, 0.15, 40);
     Vec gyroOffset; // deg/s
+    double yaw, newYaw; // now, and where it slowly moves to
+    bool aligned;
+    Vec level = new Vec(0, 1, 0); // where the cable points while the tracker is flat
+
+    /// <param name="yaw">the best guess at the start, see GuessYaw</param>
+    /// <param name="start">how the tracker is held now</param>
+    public CalibrationRun(double yaw, Status start) {
+        this.yaw = newYaw = yaw;
+        Attitude = Rot.AroundZ(yaw)*start.Board;
+        SetGoal();
+    }
+
+    /// <summary>How the tracker is held now, and how it should be held. Axes: x right, y away from the user, z up.</summary>
+    public Rot Attitude { get; private set; }
+    public Rot Goal { get; private set; }
+    /// <summary>It's held like that, only not long enough yet.</summary>
+    public bool Reached { get; private set; }
+    /// <summary>The right side is up, but the tracker is turned away from the user.</summary>
+    public bool TurnedAway { get; private set; }
 
     public bool RestDone { get; private set; }
     public bool Finished { get; private set; }
     public bool Failed { get; private set; }
-    /// <summary>Side that is up now, 0 if none is.</summary>
-    public int CurrentSide { get; private set; }
     public AccelerometerFit Result { get; private set; }
 
     public bool IsDone(int side) { return readings.ContainsKey(side); }
     public int DoneCount { get { return readings.Count; } }
 
-    /// <summary>The side that should be up next.</summary>
-    public int Target {
-        get {
-            foreach (int side in Order) if (!IsDone(side)) return side;
-            return Order[Order.Length - 1];
+    /// <summary>Turns the attitude so that it's seen from where the user is.</summary>
+    public double Yaw { get { return newYaw; } }
+
+    /// <summary>The side that should be up now.</summary>
+    public int Target { get { return Order[Math.Min(readings.Count, Order.Length - 1)]; } }
+
+    /// <summary>How much of the time to hold still has passed.</summary>
+    public double Progress { get { return !Reached ? 0 : RestDone ? hold.Progress : rest.Progress; } }
+
+    /// <summary>If the tracker was centered before, straight ahead is away from the user. Otherwise it's only a guess
+    /// that the cable points away.</summary>
+    public static double GuessYaw(Status s, Settings settings) {
+        double certainty;
+        double centered = s.Board.TurnToward(s.Head*settings.Mounting, out certainty);
+        if (certainty > 0.5 && Math.Abs(centered) > Rot.Degree) return centered;
+        double guess = s.Board.TurnToward(Rot.Columns(new Vec(-1, 0, 0), new Vec(0, -1, 0), new Vec(0, 0, 1)), out certainty);
+        return certainty > 0.5 ? guess : 0;
+    }
+
+    /// <param name="cable">where the cable points</param>
+    /// <param name="components">where the components point</param>
+    static Rot Pose(Vec cable, Vec components) {
+        Vec y = -1*cable;
+        return Rot.Columns(y.Cross(components), y, components);
+    }
+
+    void SetGoal() {
+        Vec up = new Vec(0, 0, 1), left = new Vec(-1, 0, 0), user = new Vec(0, -1, 0);
+        switch (Target) {
+            case 5: Goal = Pose(up, user); break;
+            case 3: Goal = Pose(left, user); break;
+            case 2: Goal = Pose(-1*up, user); break;
+            case 4: Goal = Pose(-1*left, user); break;
+            default:
+                // Face up or face down: the direction of the cable doesn't matter, so the goal always has the same one as
+                // the tracker. If the cable points up or down now, it stays as it was.
+                Vec cable = Attitude*Sides.Direction(5);
+                cable = new Vec(cable.X, cable.Y, 0);
+                if (cable.Length > 0.5) level = cable.Unit;
+                Goal = Pose(level, Target == 1 ? up : -1*up);
+                break;
         }
     }
 
-    /// <summary>How much of the time to hold still has passed.</summary>
-    public double Progress {
-        get { return !RestDone ? rest.Progress : CurrentSide != 0 && !IsDone(CurrentSide) ? hold.Progress : 0; }
-    }
-
     public void Add(Status s) {
+        yaw += 0.12*Math.IEEERemainder(newYaw - yaw, 2*Math.PI);
+        Attitude = Rot.AroundZ(yaw)*s.Board;
         if (Finished) return;
-        double tilt;
-        int side = Sides.Closest(s.Acc, out tilt);
-        if (tilt > MaxTilt) side = 0;
-        if (side != CurrentSide) hold.Clear();
-        CurrentSide = side;
+        SetGoal();
+
+        double tilt, certainty;
+        bool up = Sides.Closest(s.Acc, out tilt) == Target && tilt < MaxTilt;
+        TurnedAway = up && IsDone(FirstUpright) && Math.Abs(Attitude.TurnToward(Goal, out certainty)) > MaxTurn;
+        Reached = up && !TurnedAway;
+        if (!Reached) {
+            rest.Clear();
+            hold.Clear();
+            aligned = false;
+            return;
+        }
 
         double acc, gyro;
         if (!RestDone) {
@@ -190,20 +249,30 @@ class CalibrationRun {
             if (gyro > 0.05 || rest.Gyro.Length > 5.5) return;
             gyroOffset = rest.Gyro;
             RestDone = true;
-            if (side != 0) readings[side] = rest.Acc;
+            readings[Target] = rest.Acc;
         } else {
-            if (side == 0 || IsDone(side)) return;
+            double before = hold.Progress;
             hold.Add(s);
+            if (hold.Progress < before) aligned = false; // it moved
+            if (Target == FirstUpright && !aligned && hold.Progress > 0.2) {
+                // the components face the user now, so this shows where the user is
+                newYaw = yaw + Attitude.TurnToward(Goal, out certainty);
+                aligned = true;
+            }
             if (!hold.Full) return;
             hold.Drift(out acc, out gyro);
             if (acc > 0.03) {
                 hold.RemoveFirst(hold.Reports.Count/2);
                 return;
             }
-            readings[side] = hold.Acc;
+            readings[Target] = hold.Acc;
             hold.Clear();
         }
-        if (readings.Count < 6) return;
+        Reached = false;
+        if (readings.Count < Order.Length) {
+            SetGoal();
+            return; // the next position
+        }
         Result = new AccelerometerFit(new List<Vec>(readings.Values));
         Finished = true;
         Failed = !Result.Plausible;

@@ -4,9 +4,9 @@ You only need to calibrate the device once. It's done with the [setup program](.
 
 <img src="./imgs/setup_calibration.png" alt="calibration" width="700"/>
 
-* You put the device on the table first, and then turn it so that each of its six sides points up once. The solid picture shows how you hold it now, the blue one shows how you should hold it.
+* You hold the device in six positions, so that each of its sides points up once: face up, face down, and then with the cable up, left, down and right while the components face you. The solid picture shows how you hold it now, the blue one shows how you should hold it.
 * The first position is also used for the gyroscope, so hold the device against a table in order to make sure it is perfectly still. In the other positions you can hold it in your hand.
-* The orientation only has to be roughly right. The program notices by itself which side points up and when the device is still long enough. The order doesn't matter, and it doesn't matter if you show it a side twice.
+* The orientation only has to be roughly right. The picture turns green when it is, and the program continues by itself when the device was still for long enough.
 * The result is saved on the device when all six sides are done. If something went wrong or if you cancel, the old calibration is kept.
 
 The magnetometer doesn't need to be calibrated.
