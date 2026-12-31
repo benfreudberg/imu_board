@@ -77,7 +77,6 @@ void ATT_GetOutput(const Attitude_t *att, float q[4]);  // use this instead of q
 void ATT_FinishYawCorrection(Attitude_t *att);          // for the moment the yaw is set to 0 anyway
 
 void ATT_SetGyroOffset(Attitude_t *att, const float offset[3], float sigma);
-void ATT_SetMagOffset(Attitude_t *att, const float offset[3], float sigma);
 void ATT_RelearnField(Attitude_t *att); // takes the field at the current place as the new reference, the heading stays as it is
 
 #endif /* ATTITUDE_H_ */

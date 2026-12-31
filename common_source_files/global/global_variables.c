@@ -13,7 +13,6 @@ MMC5983MA MMC0;
 FM25L16B_t FM25;
 volatile uint8_t send_data_imu = 0;
 volatile uint8_t send_data_mag = 0;
-int16_t mag0data20[20][3];
 Attitude_t att0;
 float q0[4]          = {1, 0, 0, 0};
 float q0_yawzero[4]  = {1, 0, 0, 0};

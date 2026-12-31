@@ -24,22 +24,13 @@
 
 // a calibration is rejected if its readings are further than this from a perfect sphere (rms)
 #define ACC_MAX_FIT_ERROR 0.02
-#define MAG_MAX_FIT_ERROR 0.1
 
-/* Default values in case there's nothing (valid) in memory, also the starting point for the scale in every calibration.
- *
- * These defaults are designed to give a reading magnitude of 1g for acc
- * and 1m for mag. m is a made-up constant for local magnetic field strength.
- * In my case, it is 47uT, however, this value can range from 25uT up to 65uT
- * depending on where on earth you are. Running the calibration routine sets
- * the numbers to be correct for your particular sensors and environment.
- */
+// Default values in case there's nothing (valid) in memory, also the starting point for the scale in every calibration.
+// They give a reading magnitude of 1g.
 const CAL_Data_t CAL_DEFAULTS = {
     .acc0beta  = {0, 0, 0,
         2.4414e-004, 2.4414e-004, 2.4414e-004},
     .gyro0beta = {0, 0, 0},
-    .mag0beta  = {0, 0, 0,
-        0.000517, 0.000517, 0.000517},
 };
 
 typedef enum {
@@ -53,8 +44,6 @@ static float acc_blocks[IMU_BLOCKS][3];
 static float gyro_mean[3];
 
 uint8_t cal_acc_state = 0;
-uint8_t cal_mag_state = 0;
-volatile bool collect_mag_data_b = false;
 volatile bool yaw_zero_request_b = false;
 
 static void cal_failed() {
@@ -69,21 +58,12 @@ static bool in_range(float x, float lowest, float highest) {
   return is_number(x) && x >= lowest && x <= highest;
 }
 
-static bool offset_scale_valid(const float beta[6], float max_offset, float min_scale, float max_scale) {
+static bool acc_valid(const float beta[6]) {
   for (int i = 0; i<3; i++) {
-    if (!in_range(beta[i], -max_offset, max_offset)) return false;
-    if (!in_range(beta[i+3], min_scale, max_scale)) return false;
+    if (!in_range(beta[i], -1000, 1000)) return false;
+    if (!in_range(beta[i+3], 2.4e-4, 2.5e-4)) return false;
   }
   return true;
-}
-
-static bool acc_valid(const float beta[6]) {
-  return offset_scale_valid(beta, 1000, 2.4e-4, 2.5e-4);
-}
-
-static bool mag_valid(const float beta[6]) {
-  // magnets close to the sensor can add an offset as large as the earth's field (about 2000)
-  return offset_scale_valid(beta, 4000, 0.00035, 0.001);
 }
 
 static bool gyro_valid(const float beta[3]) {
@@ -97,7 +77,6 @@ static bool gyro_valid(const float beta[3]) {
 void CAL_ReplaceInvalidData(CAL_Data_t *cal_data) {
   if (!acc_valid(cal_data->acc0beta))   memcpy(cal_data->acc0beta,  CAL_DEFAULTS.acc0beta,  sizeof(cal_data->acc0beta));
   if (!gyro_valid(cal_data->gyro0beta)) memcpy(cal_data->gyro0beta, CAL_DEFAULTS.gyro0beta, sizeof(cal_data->gyro0beta));
-  if (!mag_valid(cal_data->mag0beta))   memcpy(cal_data->mag0beta,  CAL_DEFAULTS.mag0beta,  sizeof(cal_data->mag0beta));
 }
 
 // The fit only finds large offsets if it starts close to them. With all 6 faces measured, the middle of each axis is close.
@@ -125,15 +104,6 @@ static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
   for (int j = 0; j < 3; j++) {
     ICM->gyrobeta[j] = mean_raw[j] / 32768 * GYROSENS[ICM->GyroSens] / 180 * PI;
   }
-}
-
-static bool check_rot_since_last_data(float qa[4], float qb[4]) {
-  bool ret_val = false;
-  float q_rel[4];
-  rel_rot(q_rel, qa, qb);
-  float ang = 2*acos_nv(q_rel[0]);
-  if (ang > 0.3307) ret_val = true;
-  return ret_val;
 }
 
 static void CAL_AccStep(void) {
@@ -174,42 +144,6 @@ static void CAL_AccStep(void) {
 
   cal_acc_state++;
   cal_acc_state %= 6;
-}
-
-void CAL_MagStartStep(void) {
-  LED_SetPWM(&led2, 1000, 0xff * (cal_mag_state + 1) / 6);
-  collect_mag_data_b = true;
-}
-
-static void CAL_MagStep(void) {
-  static int16_t dataset0[360];
-
-  for (int i = 0; i<60; i++) {
-    dataset0[i+(cal_mag_state*60)] = *(((int16_t*) mag0data20)+i);
-  }
-
-  if (cal_mag_state == 5) {
-  static float32_t dataset0_f32[360];
-    for (int i = 0; i < 360; i++) {
-      dataset0_f32[i] = ((float32_t) dataset0[i]);
-    }
-
-    float beta[6];
-    fit_offset_scale(dataset0_f32, CAL_DEFAULTS.mag0beta, beta);
-
-    if (!mag_valid(beta) || GaussNewton_FitError(dataset0_f32, beta) > MAG_MAX_FIT_ERROR) {
-      cal_failed();
-    } else {
-      memcpy(MMC0.beta, beta, sizeof(beta));
-      MEM_WriteMmc0CalData(MMC0.beta);
-      const float zero[3] = {0};
-      ATT_SetMagOffset(&att0, zero, 0.05);
-    }
-    LED_SetPWM(&led2, 1000, 0);
-  }
-
-  cal_mag_state++;
-  cal_mag_state %= 6;
 }
 
 // called from the button interrupt. The measurement itself is done by CAL_ImuProcess() in the main loop
@@ -277,34 +211,6 @@ void CAL_ImuProcess(const int16_t IMU_raw[7]) {
     imu_capture_state = IMU_CAPTURE_IDLE;
   }
 }
-
-void CAL_Mag20BufferPush(int16_t MAG_raw[3]) {
-  static uint8_t mag_count = 0;
-  static float q_last[4] = {1, 0, 0, 0};
-  LED_SetPWM(&led2, 100, 127);
-
-  bool save_mag_b = check_rot_since_last_data(q_last, q0);
-  if (save_mag_b) {
-    for (int i = 0; i<4; i++) {
-      q_last[i] = q0[i];
-    }
-  }
-
-  if (save_mag_b) {
-    for (int i = 0; i < 3; i++) {
-      mag0data20[mag_count][i] = MAG_raw[i];
-    }
-    mag_count++;
-  }
-
-  if (mag_count == 20) {
-    mag_count = 0;
-    collect_mag_data_b = false;
-    LED_SetPWM(&led2, 1000, 0xff * (cal_mag_state + 1) / 6);
-    CAL_MagStep();
-  }
-}
-
 
 void CAL_SetYawZero(void) {
   float yaw, sin, cos;

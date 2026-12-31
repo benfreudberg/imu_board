@@ -8,6 +8,10 @@
 #include "hal_MMC5983MA.h"
 #include "spi_wrapper.h"
 
+// Gives a length of 1 in a field of 47uT. The field ranges from 25uT to 65uT depending on where on earth you are, the
+// attitude filter learns its strength and direction by itself.
+#define FIELD_SCALE   0.000517f
+
 #define OFFSET_PAIRS  8
 #define MIN_FIELD     400.0f  // raw counts, 0.1 G. The earth's field is 0.25 to 0.65 G
 
@@ -19,20 +23,13 @@ static void mag_reading_to_data(int16_t data_out[3], uint8_t reading[6]) {
   }
 }
 
-static void mag_int_to_float(MMC5983MA* MMC, int16_t input[3], float output[3]) {
-  float* beta = MMC->beta;
-  float temp[3];
-  for (int i = 0; i < 3; i++) {
-    // add offset, multiply by scale -> length is 1 in the field strength seen during calibration
-    temp[i] = ((float) (input[i]) - beta[i]) * beta[i + 3];
-  }
+static void mag_int_to_float(int16_t input[3], float output[3]) {
   // fix axes to match imu
-  output[0] =  temp[1];
-  output[1] = -temp[0];
-  output[2] = -temp[2];
-  // don't normalize here - the primary loop uses the length to detect magnetic interference
+  output[0] =  input[1] * FIELD_SCALE;
+  output[1] = -input[0] * FIELD_SCALE;
+  output[2] = -input[2] * FIELD_SCALE;
+  // don't normalize here - the attitude filter uses the length to detect magnetic interference
 }
-
 
 static void transfer(MMC5983MA* MMC, uint8_t* aTxBuffer, uint8_t* aRxBuffer, uint16_t size) {
   HAL_GPIO_WritePin(MMC->CS_Port, MMC->CS_Pin, GPIO_PIN_RESET);
@@ -76,16 +73,12 @@ static void measure_sensor_offset(MMC5983MA* MMC) {
   }
 }
 
-HAL_StatusTypeDef MMC5983MA_Init(MMC5983MA* MMC, float beta[6]) {
+HAL_StatusTypeDef MMC5983MA_Init(MMC5983MA* MMC) {
   SPI_HandleTypeDef* SPI_Bus = MMC->SPI_Bus;
   GPIO_TypeDef* CS_Port = MMC->CS_Port;
   uint16_t CS_Pin = MMC->CS_Pin;
   MMC_read_speed ODR_setting = MMC->ODR;
   
-  for (int i = 0; i<6; i++) {
-	  MMC->beta[i] = beta[i];
-  }
-
   uint8_t aTxBuffer[2] = {0};
   uint8_t aRxBuffer[2] = {0};
   
@@ -172,5 +165,5 @@ void MMC5983MA_Read(MMC5983MA * MMC, float MMC_floats[3], int16_t MMC_raw[3]) {
     if (value < INT16_MIN) value = INT16_MIN;
     MMC_raw[i] = (int16_t) value;
   }
-  mag_int_to_float(MMC, MMC_raw, MMC_floats);
+  mag_int_to_float(MMC_raw, MMC_floats);
 }

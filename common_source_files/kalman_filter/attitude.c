@@ -251,7 +251,7 @@ void ATT_SetGyroOffset(Attitude_t *att, const float offset[3], float sigma) {
   set_state(att, GO, sigma);
 }
 
-void ATT_SetMagOffset(Attitude_t *att, const float offset[3], float sigma) {
+static void set_mag_offset(Attitude_t *att, const float offset[3], float sigma) {
   memcpy(att->mag_offset, offset, sizeof(att->mag_offset));
   set_state(att, MO, sigma);
   // the field was measured with the old offset
@@ -262,7 +262,7 @@ void ATT_RelearnField(Attitude_t *att) {
   att->relearn_field = true;
   if (att->run_time < START_TIME) {
     // the device was probably still being plugged in and moved to its place, in a different field
-    ATT_SetMagOffset(att, att->start_mag_offset, att->start_mag_sigma);
+    set_mag_offset(att, att->start_mag_offset, att->start_mag_sigma);
   }
 }
 

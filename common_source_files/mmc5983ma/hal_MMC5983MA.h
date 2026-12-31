@@ -39,11 +39,10 @@ typedef struct  {
   GPIO_TypeDef* CS_Port;
   uint16_t CS_Pin;
   MMC_read_speed ODR;
-  float beta[6];
   int16_t sensor_offset[3];  // raw counts, measured at power-up
 } MMC5983MA;
 
-HAL_StatusTypeDef MMC5983MA_Init(MMC5983MA* MMC, float beta[6]);
+HAL_StatusTypeDef MMC5983MA_Init(MMC5983MA* MMC);
 void MMC5983MA_Start(MMC5983MA * MMC);
 void MMC5983MA_Read(MMC5983MA * MMC, float MMC_floats[3], int16_t MMC_raw[3]);
 

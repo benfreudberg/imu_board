@@ -64,7 +64,7 @@ void Init(void) {
   MMC0.CS_Pin = CS_MMC0_Pin;
   MMC0.ODR = ODR800;
 
-  while (MMC5983MA_Init(&MMC0, cal_data.mag0beta) != HAL_OK);
+  while (MMC5983MA_Init(&MMC0) != HAL_OK);
 
 
 

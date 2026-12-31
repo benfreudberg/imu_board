@@ -83,10 +83,6 @@ static void collect_data_and_run_filter(bool mmc_new_data_b, int time_ms) {
     CAL_StartAttitude();
   }
 
-  if (mmc_new_data_b && collect_mag_data_b) {
-    CAL_Mag20BufferPush(MMC0_raw);
-  }
-
   //translation update
 //  float gravity_g_q[4] = {0, 0, 0, 1};
 //  float q_state[4];
