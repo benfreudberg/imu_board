@@ -73,7 +73,6 @@ void ATT_FinishYawCorrection(Attitude_t *att);          // for the moment the ya
 
 void ATT_SetGyroOffset(Attitude_t *att, const float offset[3], float sigma);
 void ATT_SetMagOffset(Attitude_t *att, const float offset[3], float sigma);
-bool ATT_OffsetsKnown(const Attitude_t *att);
 void ATT_RelearnField(Attitude_t *att); // takes the field at the current place as the new reference, the heading stays as it is
 
 #endif /* ATTITUDE_H_ */

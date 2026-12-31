@@ -243,15 +243,6 @@ void ATT_SetMagOffset(Attitude_t *att, const float offset[3], float sigma) {
   att->field_known = false;
 }
 
-// true once the offsets have been measured well enough to be a better start than nothing
-bool ATT_OffsetsKnown(const Attitude_t *att) {
-  for (int i = 0; i < 3; i++) {
-    if (att->P[GO + i][GO + i] > (0.15f*DEG)*(0.15f*DEG)) return false;
-    if (att->P[MO + i][MO + i] > 0.05f*0.05f) return false;
-  }
-  return att->field_known;
-}
-
 void ATT_RelearnField(Attitude_t *att) {
   att->relearn_field = true;
 }

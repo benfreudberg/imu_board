@@ -40,6 +40,7 @@ typedef struct  {
   uint16_t CS_Pin;
   MMC_read_speed ODR;
   float beta[6];
+  int16_t sensor_offset[3];  // raw counts, measured at power-up
 } MMC5983MA;
 
 HAL_StatusTypeDef MMC5983MA_Init(MMC5983MA* MMC, float beta[6]);

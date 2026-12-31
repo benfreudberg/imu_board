@@ -82,7 +82,7 @@ static bool acc_valid(const float beta[6]) {
 }
 
 static bool mag_valid(const float beta[6]) {
-  // magnets in a headset can add an offset as large as the earth's field (about 2000)
+  // magnets close to the sensor can add an offset as large as the earth's field (about 2000)
   return offset_scale_valid(beta, 4000, 0.00035, 0.001);
 }
 
@@ -114,25 +114,9 @@ static void fit_offset_scale(const float32_t data[360], const float default_beta
   GaussNewton(data, beta);
 }
 
-// starts the attitude filter with the offsets it learned last time
+// The filter learns the gyro and magnetometer offsets by itself after every start, nothing is saved while it runs
 void CAL_StartAttitude(void) {
-  float gyro_offset[3] = {0}, mag_offset[3] = {0};
-  bool known_b = MEM_ReadLearnedData(gyro_offset, mag_offset);
-  for (int i = 0; i < 3; i++) {
-    if (!in_range(gyro_offset[i], -0.1, 0.1) || !in_range(mag_offset[i], -4, 4)) known_b = false;
-  }
-  if (known_b) {
-    ATT_Init(&att0, &ATT_DEFAULT_CONFIG, gyro_offset, 0.3/180*PI, mag_offset, 0.08);
-  } else {
-    ATT_Init(&att0, &ATT_DEFAULT_CONFIG, NULL, 2.0/180*PI, NULL, 1);
-  }
-}
-
-// called about every 10 s from the main loop while no sensor is being read. The memory doesn't wear out.
-void CAL_SaveLearnedData(void) {
-  if (ATT_OffsetsKnown(&att0)) {
-    MEM_WriteLearnedData(att0.gyro_offset, att0.mag_offset);
-  }
+  ATT_Init(&att0, &ATT_DEFAULT_CONFIG, NULL, 2.0/180*PI, NULL, 1);
 }
 
 static void cal_gyro(const float mean_raw[3], ICM20602* ICM) {
@@ -170,7 +154,6 @@ static void CAL_AccStep(void) {
       // the filter's own offset comes on top of the calibration, so it starts from 0 again
       const float zero[3] = {0};
       ATT_SetGyroOffset(&att0, zero, 0.05/180*PI);
-      MEM_WriteLearnedData(att0.gyro_offset, att0.mag_offset);
     }
   }
   if (cal_acc_state == 5) {
@@ -219,7 +202,6 @@ static void CAL_MagStep(void) {
       MEM_WriteMmc0CalData(MMC0.beta);
       const float zero[3] = {0};
       ATT_SetMagOffset(&att0, zero, 0.05);
-      MEM_WriteLearnedData(att0.gyro_offset, att0.mag_offset);
     }
     LED_SetPWM(&led2, 1000, 0);
   }

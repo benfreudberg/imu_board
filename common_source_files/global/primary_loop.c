@@ -18,8 +18,6 @@
 //debug
 #include "usart.h"
 
-#define SAVE_LEARNED_DATA_MS  10000
-
 volatile bool tim1_int = false;
 static USB_TrackerPacket_t usb_packet = {UINT16_MAX/2, UINT16_MAX/2, UINT16_MAX/2, UINT16_MAX/2, UINT16_MAX/2, UINT16_MAX/2};
 
@@ -138,7 +136,6 @@ static void collect_data_and_run_filter(bool mmc_new_data_b, int time_ms) {
 void primary_loop(void) {
   static bool mmc_new_data_b = true;
   static int time_ms = 0;
-  static int save_timer_ms = 0;
 
   if (tim1_int) {
     tim1_int = false;
@@ -146,13 +143,6 @@ void primary_loop(void) {
 //    mmc_new_data_b = false;
 
     collect_data_and_run_filter(mmc_new_data_b, time_ms);
-
-    // the memory shares the bus with the sensors, which is free when no mag measurement has just been started
-    save_timer_ms++;
-    if (save_timer_ms >= SAVE_LEARNED_DATA_MS && mmc_new_data_b) {
-      save_timer_ms = 0;
-      CAL_SaveLearnedData();
-    }
 
     time_ms++;
     time_ms %= 1000;

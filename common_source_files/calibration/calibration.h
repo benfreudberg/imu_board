@@ -30,6 +30,5 @@ void CAL_MagStartStep(void);
 void CAL_SetYawZero(void);
 void CAL_ReplaceInvalidData(CAL_Data_t *cal_data);
 void CAL_StartAttitude(void);
-void CAL_SaveLearnedData(void);
 
 #endif /* CALIBRATION_H_ */
