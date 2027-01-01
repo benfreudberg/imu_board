@@ -49,7 +49,6 @@
 									<listOptionValue builtIn="false" value="../Middlewares/ST/STM32_USB_Device_Library/Core/Inc"/>
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Device/ST/STM32G4xx/Include"/>
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
-									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/fm25l16b&quot;"/>
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/calibration&quot;"/>
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/global&quot;"/>
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/icm20602&quot;"/>
@@ -165,7 +164,6 @@
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../CMSIS_DSP/Include&quot;"/>
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/spi_wrapper&quot;"/>
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/memory_storage&quot;"/>
-									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/fm25l16b&quot;"/>
 									<listOptionValue builtIn="false" value="&quot;${ProjDirPath}/../common_source_files/leds&quot;"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/ARM_CMSIS/CMSIS/Core/Include/"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/ARM_CMSIS/CMSIS/Core_A/Include/"/>

@@ -37,7 +37,7 @@ _Min_Stack_Size = 0x400 ;	/* required amount of stack */
 MEMORY
 {
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 32K
-  /* the same as in setup_protocol.h. The last 4K are reserved for settings */
+  /* the same as in setup_protocol.h. The last 4K are for the settings (flash_store.c) */
   BOOTLOADER (rx)  : ORIGIN = 0x8000000,   LENGTH = 16K
   FLASH    (rx)    : ORIGIN = 0x8004000,   LENGTH = 108K
 }

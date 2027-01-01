@@ -1,6 +1,6 @@
 # Updating the firmware
 
-Open the [setup program](./head_tracking_firmware_user_guide.md#the-setup-program), click `Update` and then `Install the latest version`. It takes a few seconds and keeps your calibration and mounting. If you've built your own binary, use `Install a file from this PC` instead.
+Open the [setup program](./head_tracking_firmware_user_guide.md#the-setup-program), click `Update` and then `Install the latest version`. It takes a few seconds and keeps your calibration and mounting. If the device had a version before 2.1.0, you have to do both again after the update. If you've built your own binary, use `Install a file from this PC` instead.
 
 If the update is interrupted, nothing is broken. The device waits for new firmware the next time you plug it in, and you can simply do the update again.
 
@@ -38,6 +38,8 @@ The default firmware binary can be found [here](./../latest_binaries/headtracker
 There are two STM32CubeIDE projects:
 * `bootloader` is what makes updates with the setup program possible. It is in the first 16 kB of the flash memory and never changes during an update. Building it (`Release`) updates [bootloader.bin](./../bootloader/bootloader.bin).
 * `headtracker_firmware` is the firmware itself. It starts at `0x08004000` and includes `bootloader.bin`, so you only have to build this one if you didn't change the bootloader. The result works with the setup program, STM32CubeProgrammer and the debugger.
+
+The last 4 kB of the flash memory, from `0x0801F000`, are for the calibration and the mounting ([flash_store.c](./../common_source_files/memory_storage/flash_store.c)). An update doesn't change them, but `Full chip erase` in STM32CubeProgrammer deletes them.
 
 Change the version number in [app_info.c](./../headtracker_firmware/Core/Src/app_info.c) for each release.
 

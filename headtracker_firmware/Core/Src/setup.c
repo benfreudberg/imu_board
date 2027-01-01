@@ -7,6 +7,7 @@
 #include "usb_tracker.h"
 #include "boot_flags.h"
 #include "calibration.h"
+#include "flash_store.h"
 #include "global_variables.h"
 #include "math_functions.h"
 #include "main.h"
@@ -18,6 +19,8 @@
 
 extern const App_Info_t APP_INFO;
 
+_Static_assert(STORE_START == FLASH_SETTINGS_START, "an update would erase the settings");
+
 static int stream_time = 0;
 
 static void restart(uint32_t request) {
@@ -28,11 +31,18 @@ static void restart(uint32_t request) {
   NVIC_SystemReset();
 }
 
+static uint8_t to_result(CAL_Result_t result) {
+  return result == CAL_OK ? RESULT_OK : result == CAL_INVALID ? RESULT_INVALID_DATA : RESULT_FAILED;
+}
+
 static void run_command(const Setup_Command_t *command) {
   Setup_Reply_t reply = {.type = SETUP_REPLY, .cmd = command->cmd, .number = command->number, .result = RESULT_OK};
   uint32_t request = BOOT_REQUEST_NONE;
-  float f[9];
-  memcpy(f, command->data, sizeof(f));
+  union {
+    CAL_Sensors_t sensors;
+    float f[5];
+  } data;
+  memcpy(&data, command->data, sizeof(data));
 
   switch (command->cmd) {
     case CMD_INFO : {
@@ -52,25 +62,25 @@ static void run_command(const Setup_Command_t *command) {
       stream_time = STREAM_TIME;
       break;
     case CMD_GET_SETTINGS : {
-      const CAL_Data_t *data = CAL_GetData();
+      const CAL_Data_t *saved = CAL_GetData();
       Setup_Settings_t settings;
-      memcpy(settings.acc_offset, data->acc0beta, sizeof(data->acc0beta)); // offset and scale
-      memcpy(settings.gyro_offset, data->gyro0beta, sizeof(data->gyro0beta));
-      memcpy(settings.mounting, data->mounting, sizeof(data->mounting));
+      memcpy(settings.acc_offset, saved->sensors.acc0beta, sizeof(saved->sensors.acc0beta)); // offset and scale
+      memcpy(settings.gyro_offset, saved->sensors.gyro0beta, sizeof(saved->sensors.gyro0beta));
+      memcpy(settings.mounting, saved->mounting, sizeof(saved->mounting));
       memcpy(reply.data, &settings, sizeof(settings));
       break;
     }
     case CMD_SET_CALIBRATION :
-      if (!CAL_SetCalibration(f, f + 6)) reply.result = RESULT_INVALID_DATA;
+      reply.result = to_result(CAL_SetCalibration(&data.sensors));
       break;
     case CMD_SET_MOUNTING :
-      if (!CAL_SetMounting(f, f[4])) reply.result = RESULT_INVALID_DATA;
+      reply.result = to_result(CAL_SetMounting(data.f, data.f[4]));
       break;
     case CMD_CENTER :
       center_request_b = true;
       break;
     case CMD_RESET_SETTINGS :
-      CAL_Reset();
+      reply.result = to_result(CAL_Reset());
       break;
     case CMD_START_BOOTLOADER :
       request = BOOT_REQUEST_UPDATE;
