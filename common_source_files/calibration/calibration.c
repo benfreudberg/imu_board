@@ -9,7 +9,6 @@
 #include "calibration.h"
 #include "math_functions.h"
 #include "flash_store.h"
-#include "old_settings.h"
 #include <string.h>
 
 // The sensor's datasheet allows an offset of 0.04 g plus 0.001 g/deg C, and 1% of scale error plus 1.5% over temperature.
@@ -22,7 +21,7 @@
 #define STORE_SENSORS       1
 #define STORE_MOUNTING      2
 
-// Used when there's nothing (valid) in memory. The board lies flat with its top up and its buttons (face 3) forward.
+// Used when there's nothing in memory. The board lies flat with its top up and its buttons (face 3) forward.
 static const CAL_Data_t CAL_DEFAULTS = {
     .sensors = {
         .acc0beta  = {0, 0, 0, ACC_SCALE, ACC_SCALE, ACC_SCALE},
@@ -73,25 +72,12 @@ static void use_settings(void) {
 
 void CAL_Load(void) {
   STORE_Prepare();
-  bool copy_b = false;
-  if (!STORE_Read(STORE_MOUNTING, cal_data.mounting, sizeof(cal_data.mounting))) {
-    memcpy(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting));
-  }
+  // no need to check the values, that's done before they are saved
   if (!STORE_Read(STORE_SENSORS, &cal_data.sensors, sizeof(cal_data.sensors))) {
     cal_data.sensors = CAL_DEFAULTS.sensors;
-    copy_b = OLD_ReadSettings(&cal_data);
   }
-
-  // older firmware could save a failed calibration, and had something else in the place of the mounting
-  CAL_Sensors_t *sensors = &cal_data.sensors;
-  if (!acc_valid(sensors->acc0beta))   memcpy(sensors->acc0beta,  CAL_DEFAULTS.sensors.acc0beta,  sizeof(sensors->acc0beta));
-  if (!gyro_valid(sensors->gyro0beta)) memcpy(sensors->gyro0beta, CAL_DEFAULTS.sensors.gyro0beta, sizeof(sensors->gyro0beta));
-  if (!mounting_valid(cal_data.mounting)) memcpy(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting));
-
-  if (copy_b) {
-    // the sensors come last: if this is interrupted, everything is copied again the next time
-    STORE_Write(STORE_MOUNTING, cal_data.mounting, sizeof(cal_data.mounting));
-    STORE_Write(STORE_SENSORS, &cal_data.sensors, sizeof(cal_data.sensors));
+  if (!STORE_Read(STORE_MOUNTING, cal_data.mounting, sizeof(cal_data.mounting))) {
+    memcpy(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting));
   }
   use_settings();
 }

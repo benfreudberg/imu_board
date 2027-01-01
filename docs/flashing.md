@@ -1,6 +1,6 @@
 # Updating the firmware
 
-Open the [setup program](./head_tracking_firmware_user_guide.md#the-setup-program), click `Update` and then `Install the latest version`. It takes a few seconds and keeps your calibration and mounting. If you've built your own binary, use `Install a file from this PC` instead.
+Open the [setup program](./head_tracking_firmware_user_guide.md#the-setup-program), click `Update` and then `Install the latest version`. It takes a few seconds and keeps your calibration and mounting. If the device had a version before 2.1.0, you have to do both again after the update. If you've built your own binary, use `Install a file from this PC` instead.
 
 If the update is interrupted, nothing is broken. The device waits for new firmware the next time you plug it in, and you can simply do the update again.
 
