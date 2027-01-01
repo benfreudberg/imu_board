@@ -72,6 +72,7 @@ static void use_settings(void) {
 }
 
 void CAL_Load(void) {
+  STORE_Prepare();
   bool copy_b = false;
   if (!STORE_Read(STORE_MOUNTING, cal_data.mounting, sizeof(cal_data.mounting))) {
     memcpy(cal_data.mounting, CAL_DEFAULTS.mounting, sizeof(cal_data.mounting));

@@ -179,9 +179,10 @@ static bool copy_entry(uint32_t page, uint32_t offset, uint32_t from, uint32_t s
   return read_doubleword(page + offset, &header) && entry_size(header.size) == size && data_valid(page, offset, &header);
 }
 
-// copies all entries except for this one, which gets the new value
-static bool move_to_next_page(const Contents_t *contents, uint8_t id, const void *data, uint16_t size) {
-  uint32_t from[STORE_MAX_IDS] = {0}, needed = sizeof(Page_Header_t) + entry_size(size);
+// Copies all entries except for this one, which gets the new value. Size 0: there's no new value, only copy.
+// Doesn't do anything if it would fill more than the limit.
+static bool move_to_next_page(const Contents_t *contents, int id, const void *data, uint16_t size, uint32_t limit) {
+  uint32_t from[STORE_MAX_IDS] = {0}, needed = sizeof(Page_Header_t) + (size > 0 ? entry_size(size) : 0);
   uint16_t sizes[STORE_MAX_IDS];
   for (int i = 0; i < STORE_MAX_IDS; i++) {
     if (contents->newest[i] == 0 || i == id) continue;
@@ -189,7 +190,7 @@ static bool move_to_next_page(const Contents_t *contents, uint8_t id, const void
     if (from[i] == 0) return false; // can't be read now, don't lose it
     needed += entry_size(sizes[i]);
   }
-  if (needed > PAGE_SIZE) return false;
+  if (needed > limit) return false;
 
   int next = (contents->page + 1) % STORE_PAGES;
   uint32_t page = page_address(next), offset = sizeof(Page_Header_t);
@@ -199,12 +200,18 @@ static bool move_to_next_page(const Contents_t *contents, uint8_t id, const void
     if (!copy_entry(page, offset, from[i], entry_size(sizes[i]))) return false;
     offset += entry_size(sizes[i]);
   }
-  if (!write_entry(page, offset, id, data, size)) return false;
+  if (size > 0 && !write_entry(page, offset, id, data, size)) return false;
 
   // from here on, this page is used
   Page_Header_t header = {.generation = contents->generation + 1};
   header.check = ~header.generation;
   return program(page, &header, sizeof(header)) && is_same(page, &header, sizeof(header));
+}
+
+void STORE_Prepare(void) {
+  Contents_t contents = read_contents();
+  // with the same limit for both, this can't happen again at each power-up if the entries are large
+  if (contents.end > PAGE_SIZE/2) move_to_next_page(&contents, -1, NULL, 0, PAGE_SIZE/2);
 }
 
 static bool read_entry(uint8_t id, void *data, uint16_t size) {
@@ -238,5 +245,5 @@ bool STORE_Write(uint8_t id, const void *data, uint16_t size) {
   if (address != 0 && saved_size == size && is_same(address + sizeof(Entry_Header_t), data, size)) return true;
   if (contents.end + entry_size(size) <= PAGE_SIZE &&
       write_entry(page_address(contents.page), contents.end, id, data, size)) return true;
-  return move_to_next_page(&contents, id, data, size);
+  return move_to_next_page(&contents, id, data, size, PAGE_SIZE);
 }
