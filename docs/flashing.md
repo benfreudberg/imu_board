@@ -43,6 +43,4 @@ The last 4 kB of the flash memory, from `0x0801F000`, are for the calibration an
 
 Change the version number in [app_info.c](./../headtracker_firmware/Core/Src/app_info.c) for each release.
 
-The `mag_data_logging` project doesn't have a bootloader and overwrites it. After using it, you have to flash the normal binary with STM32CubeProgrammer again.
-
 The [setup program](./../setup_program) is built with [build.cmd](./../setup_program/build.cmd). It uses the C# compiler that is part of Windows, so you don't have to install anything. [This document](./setup_protocol.md) describes how it talks to the device.
