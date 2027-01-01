@@ -128,7 +128,9 @@ class MainWindow {
         mounting = null;
         shownState = (TrackerState)(-1); // show everything again
         head.ShowMirror();
-        head.SetAttitude(Rot.None);
+        // without this, the picture would jump until the next report arrives
+        if (tracker.State != TrackerState.Ready) head.SetAttitude(Rot.None);
+        else if (last != null) head.SetAttitude(last.Head);
         ShowSavedMounting();
         if (page == Page.Calibration) OpenCalibration();
         if (page == Page.Mounting) BeginMounting();
@@ -150,6 +152,7 @@ class MainWindow {
         switch (page) {
             case Page.Home:
             case Page.More:
+            case Page.Update:
                 if (reports.Count == 0) break;
                 head.SetAttitude(last.Head);
                 Vec angles = last.Head.YawPitchRoll;
@@ -205,7 +208,7 @@ class MainWindow {
                 SetText("UpdateNote", "Version " + info.Version + " is installed.");
                 SetText("UpdateText", "Version " + info.Version + " is on the tracker. An update takes a few seconds, your calibration and the mounting are kept.");
                 SetText("SettingsText", Describe(info, settings));
-                if (page == Page.Home || page == Page.More) ShowSavedMounting();
+                if (page == Page.Home || page == Page.More || page == Page.Update) ShowSavedMounting();
                 break;
             case TrackerState.Bootloader:
                 SetText("StateText", "Tracker connected, waiting for firmware");
@@ -257,9 +260,8 @@ class MainWindow {
         text += string.Format("Accelerometer scale: {0:+0.0;-0.0;0.0}, {1:+0.0;-0.0;0.0}, {2:+0.0;-0.0;0.0} %\n",
                               100*(s.AccScale.X/Status.AccScale - 1), 100*(s.AccScale.Y/Status.AccScale - 1), 100*(s.AccScale.Z/Status.AccScale - 1));
         text += string.Format("Gyroscope offset: {0:0.0}, {1:0.0}, {2:0.0} \u00B0/s\n", s.GyroOffset.X/Rot.Degree, s.GyroOffset.Y/Rot.Degree, s.GyroOffset.Z/Rot.Degree);
-        text += "Mounting: " + SideDescriptions[up - 1] + " up, " + SideDescriptions[forward - 1] + " forward";
-        double crooked = Math.Max(tilt, difference)/Rot.Degree;
-        return crooked >= 2 ? text + string.Format(", crooked by {0:0}\u00B0", crooked) : text;
+        return text + string.Format("Mounting: up is {0:0}\u00B0 away from {1}, forward is {2:0}\u00B0 away from {3}",
+                                    tilt/Rot.Degree, SideDescriptions[up - 1], difference/Rot.Degree, SideDescriptions[forward - 1]);
     }
 
     void Center() {
@@ -477,7 +479,11 @@ class MainWindow {
         InBackground(() => tracker.Change(Protocol.SetMounting, data), error => {
             saving = false;
             ShowError(error);
-            if (error == null && page == Page.Mounting) Open(Page.Home);
+            if (error != null || page != Page.Mounting) return;
+            // the last reports are still from before the change, the picture already shows the new mounting
+            tracker.TakeReports();
+            last = null;
+            Open(Page.Home);
         });
     }
 
