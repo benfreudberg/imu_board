@@ -13,6 +13,8 @@ Please install this first.
 
 * Launch OpenTrack and select `imu_headtracker.ini` as your profile. `Input` should say `Joystick input`. Click the hammer and select the correct device. Make sure that yaw, pitch, and roll have axis 7, 5, and 6 selected respectively.  Click `Start` and you should see the little octopus guy moving around as you rotate the device.
 
+* On Windows 11, OpenTrack 2026.1.0 and older slows down from 250 to about 65 updates per second when its window is minimized or completely covered, for example by a game in full screen. That adds a few milliseconds of lag and makes the view less smooth. It's [fixed](https://github.com/opentrack/opentrack/pull/2283) in versions released after that. Until you have one, keep at least a part of the OpenTrack window visible while you play, for example on a second monitor.
+
 * Each time you want to play:
   1. Put on your headgear with the device, sit with your head in a neutral position and look straight ahead.
   1. Open the setup program, click `Center` and close the program again. The device remembers the center until you unplug it.
