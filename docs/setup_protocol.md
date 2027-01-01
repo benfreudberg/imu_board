@@ -7,6 +7,8 @@ The device is a composite USB device with two HID interfaces. Windows has driver
 | 0 | 1 / 5 (gamepad) | IN 0x81 | 6 axes with 16 bits, 1000 reports per second. The first three are always in the center, then pitch, roll and yaw |
 | 1 | 0xFF00 / 1 | IN 0x82, OUT 0x03 | setup, described here |
 
+The device adjusts its timer to the PC, so that each gamepad report is ready about 0.1 ms before the PC collects it. Without that, the two clocks drift against each other, and the reports are up to 1 ms old or get skipped.
+
 The [bootloader](./../bootloader) only has the setup interface. The serial number ends with `T` for the firmware and with `B` for the bootloader, so that Windows doesn't mix them up.
 
 All setup reports have 64 bytes and no report ID. Numbers are little endian. The exact layout is in [setup_protocol.h](./../headtracker_firmware/USB_Device/App/setup_protocol.h).

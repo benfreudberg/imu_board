@@ -104,6 +104,31 @@ _Static_assert(sizeof(config_desc) == CONFIG_DESC_SIZE, "wrong size");
 #ifndef USB_SETUP_ONLY
 static volatile bool gamepad_busy = false;
 static uint8_t gamepad_report[32];
+
+// The PC collects one report per millisecond, but its clock is never exactly as fast as ours. If nothing is done about
+// that, the main loop slowly drifts through the whole millisecond: the reports have to wait for up to 1 ms, and every
+// second one is skipped for a while whenever the PC collects a report just when the next one is written. So TIM1, which
+// starts the main loop, is adjusted until each report is ready a short time before the PC has collected it.
+#define TIMER_PERIOD        1000 // us
+#define WAIT_TARGET         100  // us. Has to be longer than all the small delays on both sides
+#define WAIT_TOLERANCE      3
+static volatile uint16_t report_time; // TIM1's counter when the report was ready
+
+// takes effect after the current period
+static void set_timer_period(int period) {
+  TIM1->ARR = period - 1;
+}
+
+static void follow_pc(void) {
+  int wait = (int)TIM1->CNT - report_time;
+  if (wait < 0) wait += TIMER_PERIOD;
+  // just missed it, and waited for the next time
+  if (wait > TIMER_PERIOD - WAIT_TARGET) wait -= TIMER_PERIOD;
+
+  if (wait > WAIT_TARGET + WAIT_TOLERANCE)      set_timer_period(TIMER_PERIOD + 1);
+  else if (wait < WAIT_TARGET - WAIT_TOLERANCE) set_timer_period(TIMER_PERIOD - 1);
+  else                                          set_timer_period(TIMER_PERIOD);
+}
 #endif
 static volatile bool setup_busy = false;
 static uint8_t setup_report[SETUP_REPORT_SIZE];
@@ -220,7 +245,10 @@ static uint8_t class_setup(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req) 
 static uint8_t class_data_in(USBD_HandleTypeDef *pdev, uint8_t epnum) {
   UNUSED(pdev);
 #ifndef USB_SETUP_ONLY
-  if (epnum == (EP_GAMEPAD_IN & 0xF)) gamepad_busy = false;
+  if (epnum == (EP_GAMEPAD_IN & 0xF)) {
+    gamepad_busy = false;
+    follow_pc();
+  }
 #endif
   if (epnum == (EP_SETUP_IN & 0xF)) setup_busy = false;
   return USBD_OK;
@@ -296,9 +324,13 @@ void USB_Tracker_Disconnect(void) {
 
 #ifndef USB_SETUP_ONLY
 void USB_Tracker_SendGamepad(const void *report, uint8_t size) {
-  if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED || gamepad_busy || size > sizeof(gamepad_report)) return;
+  if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED || gamepad_busy || size > sizeof(gamepad_report)) {
+    set_timer_period(TIMER_PERIOD); // nobody collects the reports
+    return;
+  }
   gamepad_busy = true;
   memcpy(gamepad_report, report, size);
+  report_time = TIM1->CNT;
   USBD_LL_Transmit(&hUsbDeviceFS, EP_GAMEPAD_IN, gamepad_report, size);
 }
 #endif
