@@ -56,14 +56,15 @@ static void send_attitude(void) {
 }
 
 static void collect_data_and_run_filter(bool mmc_new_data_b, int time_ms) {
-  float IMU0_floats[7], MMC0_floats[3];
+  float gyro[3], acc[3], MMC0_floats[3];
   static int16_t IMU0_raw[7], MMC0_raw[3];
 
-  //read imu and send the new attitude right away. Everything after that is slower and only makes small corrections
-  ICM20602_Read(&ICM0, IMU0_floats, IMU0_raw);
-  ATT_Predict(&att0, IMU0_floats + 4, dt);
+  //read gyro and send the new attitude right away. Everything after that is slower and only makes small corrections
+  ICM20602_ReadGyro(&ICM0, gyro, IMU0_raw);
+  ATT_Predict(&att0, gyro, dt);
   send_attitude();
 
+  ICM20602_ReadAcc(&ICM0, acc, IMU0_raw);
   SETUP_Process(IMU0_raw);
 
   //read mag
@@ -73,7 +74,7 @@ static void collect_data_and_run_filter(bool mmc_new_data_b, int time_ms) {
     MMC5983MA_Start(&MMC0);
   }
 
-  ATT_Correct(&att0, IMU0_floats + 4, IMU0_floats, mmc_new_data_b ? MMC0_floats : NULL, dt);
+  ATT_Correct(&att0, gyro, acc, mmc_new_data_b ? MMC0_floats : NULL, dt);
   if (!is_number(att0.q[0])) {
     // should never happen, but if it does, start again instead of freezing
     CAL_StartAttitude();

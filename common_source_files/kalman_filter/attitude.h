@@ -53,7 +53,7 @@ typedef struct {
   float dt_sum, rot_dt[3][3], acc_sum[3], mag_sum[3], rate_sum;
   // stillness detection
   int still_count;
-  float still_sum[3], still_sum_sqr[3], still_time;
+  float still_part[3], still_sum[3], still_sum_sqr[3], still_time;
   // start-up
   int start_count;
   float start_acc[3], start_mag[3];

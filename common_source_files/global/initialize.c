@@ -22,7 +22,6 @@ void Init(void) {
   ICM0.CS_Pin = CS_ICM0_Pin;
   ICM0.AccSens = Accelerometer_8G;
   ICM0.GyroSens = Gyroscope_1000s;
-  ICM0.GyroFilt = Gyroscope_176Hz;
 
   HAL_GPIO_WritePin(ICM0.CS_Port, ICM0.CS_Pin, GPIO_PIN_SET);
 

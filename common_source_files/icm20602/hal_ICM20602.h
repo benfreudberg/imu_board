@@ -18,17 +18,25 @@ extern const int GYROSENS[];
 #define GyroConfig_Reg  27
 #define AccConfig_Reg   28
 #define AccConfig2_Reg  29
+#define FifoEnable_Reg  35
 #define FirstData_Reg   59
+#define UserControl_Reg 106
 #define PwrMgmt1_Reg    107
 #define PwrMgmt2_Reg    108
 #define I2CEnable_Reg   112
+#define FifoCount_Reg   114
+#define FifoData_Reg    116
 #define WhoAmI_Reg      117
 
 
 //device parameters
-//#define Config_Setting          0 //more research required
+// Both sensors use their fastest filters: the gyro 3281 Hz (0.2 ms late, 8000 readings per second), the accelerometer
+// 1046 Hz (0.5 ms late). They have to be about equally late, otherwise fast turns look like a wrong tilt.
+#define Config_Setting          7
+#define Acc_Config2_Setting     8
 #define PwrMgmt1_Setting        1
-#define Acc_Config2_Setting     2 //more research required
+#define FifoEnable_Setting      0x10 // temperature and gyro
+#define UserControl_ResetFifo   0x44
 #define PwrMgmt2_Setting        0
 #define I2C_Setting             64
 #define WhoAmI_Value            18
@@ -48,26 +56,19 @@ typedef enum {
   Gyroscope_2000s = 0x03  /*!< Range is +- 2000 degrees/s */
 } GyroscopeSensitivity;
 
-typedef enum {
-  Gyroscope_250Hz  = 0x00,
-  Gyroscope_176Hz  = 0x01,
-  Gyroscope_92Hz   = 0x02,
-  Gyroscope_41Hz   = 0x03,
-	Gyroscope_20Hz   = 0x04,
-	Gyroscope_10Hz   = 0x05,
-	Gyroscope_5Hz    = 0x06,
-	Gyroscope_3281Hz = 0x07,
-} GyroscopeFilter;
-
 typedef struct  {
   SPI_HandleTypeDef* SPI_Bus;
   GPIO_TypeDef* CS_Port;
   uint16_t CS_Pin;
   AccelerometerSensitivity AccSens;
   GyroscopeSensitivity GyroSens;
-  GyroscopeFilter GyroFilt;
   float accbeta[6];
   float gyrobeta[3];
+  float samples_per_read;  // measured, because the sensor has its own clock
+  int reads;
+  int empty_reads;
+  float gyro[3];           // raw, average of the last read
+  int16_t temperature;     // raw
 } ICM20602;
 
 //typedef struct  {
@@ -86,6 +87,8 @@ typedef struct  {
 //} ICM20602_Result;
 
 HAL_StatusTypeDef ICM20602_Init(ICM20602* ICM, const float abeta[6], const float gbeta[3]);
-void ICM20602_Read(ICM20602* ICM, float IMU_floats[7], int16_t IMU_raw[7]);
+// IMU_raw: accelerometer, temperature, gyro. Each function fills in its own part
+void ICM20602_ReadGyro(ICM20602* ICM, float gyro[3], int16_t IMU_raw[7]); // once per ms
+void ICM20602_ReadAcc(ICM20602* ICM, float acc[3], int16_t IMU_raw[7]);
 
 #endif
