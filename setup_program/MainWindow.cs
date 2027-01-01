@@ -206,7 +206,10 @@ class MainWindow {
                 Get<Button>("CalibrateButton").Style = (Style)Window.Resources[info.Calibrated ? typeof(Button) : (object)"Primary"];
                 Get<Button>("MountButton").Style = (Style)Window.Resources[info.Calibrated && !info.MountingSet ? (object)"Primary" : typeof(Button)];
                 SetText("UpdateNote", "Version " + info.Version + " is installed.");
-                SetText("UpdateText", "Version " + info.Version + " is on the tracker. An update takes a few seconds, your calibration and the mounting are kept.");
+                // older versions have their settings in a separate memory chip that newer ones don't read
+                SetText("UpdateText", "Version " + info.Version + " is on the tracker. An update takes a few seconds" +
+                                      (info.Version >= new Version(2, 1, 0) ? ", your calibration and the mounting are kept."
+                                                                            : ". You have to do the calibration and the mounting again afterwards."));
                 SetText("SettingsText", Describe(info, settings));
                 if (page == Page.Home || page == Page.More || page == Page.Update) ShowSavedMounting();
                 break;
@@ -518,7 +521,9 @@ class MainWindow {
             updating = false;
             shownState = (TrackerState)(-1);
             SetVisible("UpdateProgress", error == null);
-            SetText("UpdateHint", error == null ? "Version " + file.Version + " is installed. You can use the tracker again."
+            Info info = tracker.Info;
+            string next = info == null || info.Calibrated ? "You can use the tracker again." : "Please do the calibration and the mounting now.";
+            SetText("UpdateHint", error == null ? "Version " + file.Version + " is installed. " + next
                                                 : error + (file == null ? " Nothing was changed." : " You can simply try it again."));
         });
     }
