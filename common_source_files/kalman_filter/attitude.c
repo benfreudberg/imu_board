@@ -18,6 +18,7 @@
 #define CORRECT_EVERY 10   // samples per correction
 #define START_SAMPLES 200
 #define STILL_SAMPLES 500
+#define STILL_PART 10      // samples. Averaged first, so that the noise of the sensor doesn't look like shaking
 #define START_TIME 10      // s
 #define PLACED_TIME 5      // s
 #define OUTPUT_LARGE (0.5f*DEG)
@@ -270,13 +271,16 @@ void ATT_RelearnField(Attitude_t *att) {
 }
 
 static void find_stillness(Attitude_t *att, const float gyro[3], float dt, float x[N], bool *updated) {
-  for (int i = 0; i < 3; i++) {
-    float w = gyro[i] - att->gyro_offset[i];
-    att->still_sum[i] += w;
-    att->still_sum_sqr[i] += w*w;
-  }
+  for (int i = 0; i < 3; i++) att->still_part[i] += gyro[i] - att->gyro_offset[i];
   att->still_time += dt;
-  if (++att->still_count < STILL_SAMPLES) return;
+  if (++att->still_count % STILL_PART != 0) return;
+  for (int i = 0; i < 3; i++) {
+    float w = att->still_part[i]/STILL_PART;
+    att->still_sum[i] += w*STILL_PART;
+    att->still_sum_sqr[i] += w*w*STILL_PART;
+    att->still_part[i] = 0;
+  }
+  if (att->still_count < STILL_SAMPLES) return;
   const Att_Config_t *c = &att->cfg;
   float mean[3], shake = 0;
   bool still = true;

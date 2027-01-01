@@ -9,7 +9,7 @@
 
 const App_Info_t APP_INFO __attribute__((section(".app_info"), used)) = {
   .magic = APP_INFO_MAGIC,
-  .version = {2, 2, 0},
+  .version = {2, 3, 0},
   .protocol = SETUP_PROTOCOL_VERSION,
 };
 
