@@ -20,7 +20,7 @@ If you don't have one, you can load the binary via USB with the STM32CubeProgram
 1. Click the `refresh button` under `USB configuration` -- `Port` should be populated with `USB1`.
 1. Click `Connect`.
 1. Click `Open File` and then select the `.bin` binary file you want to load.
-1. Click `Download`.
+1. Click `Download`. If that fails, see [below](#if-the-download-fails).
 1. When it's done, click `Disconnect`.
 1. Unplug the device, and then press B0 *while it is unplugged*.
 1. Plug it back in and it will be running the new firmware.
@@ -32,6 +32,36 @@ The default firmware binary can be found [here](./../latest_binaries/headtracker
 <img src="./imgs/programmer_screenshot1.jpg" alt="programmer1" width="1000"/>
 <br/><br/>
 <img src="./imgs/programmer_screenshot2.jpg" alt="programmer2" width="1000"/>
+
+## If the download fails
+
+STM32CubeProgrammer 2.24.0 has a bug with this chip when it's connected via USB. Other versions may have it too. The log shows these errors:
+
+```
+Error: Database: There's no active configuration for this device. All the 3 configurations are disabled!
+File segment @0x08000000 is not 255-bytes aligned. It will be aligned to @0x07FFFFF8
+Error: failed to download  Sector[0]
+```
+
+Nothing is wrong with your device or the file. The programmer wants to read the size of the chip's flash memory, but the chip doesn't allow that via USB. Without the size, the programmer uses a wrong address. You can fix it by changing one line in one of its files:
+
+1. Close STM32CubeProgrammer.
+1. Go to `C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\Data_Base` and copy `STM32_Prog_DB_0x468.xml` to your desktop. Make a second copy there as a backup.
+1. Open the first copy in a text editor and find `<Interface name="Bootloader">`. Two lines below it, in the configuration for 128 KB, is this line:
+   ```xml
+   <FLASHSIZE reference="0x1"> <ReadRegister address="0x1FFF75E0" mask="0x000FFF" value="0x80"/> </FLASHSIZE>
+   ```
+   Replace it with this one:
+   ```xml
+   <FLASHSIZE reference="0x1"> <ReadRegister address="0x1FFF7800" mask="0x0000FF" value="0xAA"/> </FLASHSIZE>
+   ```
+   The same line is also further up under `<Interface name="JTAG_SWD">`, don't change that one.
+1. Save the file and copy it back into the `Data_Base` folder. Windows will ask for administrator permission.
+1. Start again with step 1 above.
+
+The warning `Could not read NVM size` still appears after that, you can ignore it. Installing another version of STM32CubeProgrammer probably undoes the change.
+
+With this change, the programmer takes every chip of this type for one with 128 KB when it's connected via USB. That's right for this device. If you also use it for other boards with an STM32G431 or STM32G441 that has less memory, put the backup back when you're done.
 
 # Building it yourself
 
